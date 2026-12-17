@@ -1,0 +1,47 @@
+# Every setting that comes from the environment is mapped explicitly as ${ENV:default}.
+spring:
+  application:
+    name: job-searcher
+  main:
+    banner-mode: "off"
+  datasource:
+    # Inside compose DB_URL points at the db service; on the host it defaults to the published port.
+    url: ${DB_URL:jdbc:postgresql://127.0.0.1:${DB_HOST_PORT:25433}/${POSTGRES_DB:jobsearcher}}
+    # The app and Flyway connect as jobsearcher_app, the owner of every object (db/init/roles.bash);
+    # never as the superuser. SPRING_DATASOURCE_USERNAME overrides the name for a non-compose DB.
+    username: jobsearcher_app
+    password: ${JOBSEARCHER_APP_PASSWORD:}
+    hikari:
+      maximum-pool-size: 4
+      data-source-properties:
+        reWriteBatchedInserts: true
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+jobsearcher:
+  api:
+    token: ${JOBSEARCHER_API_TOKEN:}
+  upload:
+    # largest request body: the zipped bundle (256 MB)
+    max-request-bytes: 268435456
+    max-entries: 100000
+    # largest single file, uncompressed (256 MB)
+    max-entry-bytes: 268435456
+    # largest bundle, uncompressed (512 MB)
+    max-total-bytes: 536870912

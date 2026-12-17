@@ -1,0 +1,20 @@
+# The image build needs only the Gradle files and the main sources of app, store and companies.
+# Everything else (data, private config, .env, build output, IDE files) stays out of the context.
+*
+!build.gradle.kts
+!settings.gradle.kts
+!gradle.properties
+!app/build.gradle.kts
+!app/src/main
+!store/build.gradle.kts
+!store/src/main
+!companies/build.gradle.kts
+!companies/src/main
+
+# Belt and braces: never, even if a rule above is widened.
+**/data
+config/*.properties
+**/.env*
+**/build
+**/.gradle
+**/.idea
