@@ -1,0 +1,18 @@
+# Private configuration: region, criteria, API keys. The repo is public; never commit these.
+config/*.properties
+!config/*.example.properties
+.env
+.env.*
+!.env.example
+
+# Downloaded registers, caches and run results (local only)
+data/
+
+# build output and IDE
+build/
+.gradle/
+out/
+.idea/
+
+# daily database dumps (docker compose backup service)
+/backups/
