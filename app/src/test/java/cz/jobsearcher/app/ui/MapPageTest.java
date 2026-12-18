@@ -187,4 +187,28 @@ class MapPageTest extends UiTestBase {
     var d = json.readTree(r.getContentAsString());
     assertThat(d.get("points").get(0).get("jobs").get(0).get("fresh").asBoolean()).isTrue();
   }
+
+  @Test
+  void theMapRespectsTheEducationFilterAndKeepsItInTheLinks() throws Exception {
+    seed.town("500001", "Testov");
+    point("municipality", "500001", 50.1, 15.1);
+    job(Seed.ad().title("Účetní").town("500001").education("bakal"), null);
+    job(Seed.ad().ico("00000002").title("Skladník").town("500001").education(null), null);
+    job(
+        Seed.ad().ico("00000003").title("Pomocník").town("500001").education("zaklPraktSkol"),
+        null);
+
+    assertThat(data("/mapa/data").get("total").asInt()).isEqualTo(3);
+    assertThat(data("/mapa/data?vzdelani=zakladni").get("total").asInt()).isEqualTo(2);
+    assertThat(data("/mapa/data?vzdelani=vs").get("total").asInt()).isEqualTo(3);
+
+    var html =
+        mvc.perform(get("/mapa?vzdelani=maturita").session(login()))
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+    assertThat(html).contains("vzdělání nejvýše maturita");
+    assertThat(html).contains("href=\"/?vzdelani=maturita\"");
+    assertThat(html).contains("/mapa/data?vzdelani=maturita");
+  }
 }

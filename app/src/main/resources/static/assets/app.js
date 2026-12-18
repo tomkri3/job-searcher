@@ -23,8 +23,8 @@
   var box = form.querySelector('details.filterbox');
   var panels = form.querySelectorAll('details.dd');
 
-  // Phone: one "Filtry" panel, closed at first, all four filters open inside it, applied by one button.
-  // Wide screens: the four dropdowns, closed, applied as soon as a choice is made.
+  // Phone: one "Filtry" panel, closed at first, all five filters open inside it, applied by one button.
+  // Wide screens: the five dropdowns, closed, applied as soon as a choice is made.
   function layout() {
     root.classList.toggle('phone', phone.matches);
     root.classList.toggle('flat', phone.matches);

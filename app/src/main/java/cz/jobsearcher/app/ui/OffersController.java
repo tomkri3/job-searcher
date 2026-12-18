@@ -35,11 +35,12 @@ class OffersController {
       @RequestParam(name = "razeni", required = false) String sort,
       @RequestParam(name = "nove", required = false) String onlyNew,
       @RequestParam(name = "firma", required = false) String employer,
+      @RequestParam(name = "vzdelani", required = false) String education,
       HttpServletRequest request,
       Model model) {
     List<JobRow> all = repo.allJobs();
     Visit visit = (Visit) request.getAttribute(VisitInterceptor.ATTRIBUTE);
-    var filter = filterOf(query, towns, work, wage, sort, onlyNew, employer);
+    var filter = filterOf(query, towns, work, wage, sort, onlyNew, employer, education);
     Set<String> selected = filter.towns();
     Integer minWage = filter.minWage();
     var page = offers.offers(all, filter, visit);
@@ -47,6 +48,10 @@ class OffersController {
     model.addAttribute("page", page);
     model.addAttribute("f", filter);
     model.addAttribute("filterCount", filter.activeFilters());
+    model.addAttribute("educationLevels", EducationLevel.values());
+    model.addAttribute(
+        "educationLabel",
+        filter.education() == null ? "jakékoli" : filter.education().getSummary());
     model.addAttribute("towns", repo.towns());
     model.addAttribute("townLabel", townLabel(selected, repo.towns()));
     model.addAttribute(
@@ -68,7 +73,8 @@ class OffersController {
       String wage,
       String sort,
       String onlyNew,
-      String employer) {
+      String employer,
+      String education) {
     return new OfferService.Filter(
         query == null ? "" : query.strip(),
         new LinkedHashSet<>(towns == null ? List.of() : towns),
@@ -76,7 +82,8 @@ class OffersController {
         parseWage(wage),
         OfferService.SORT_NEWEST.equals(sort),
         onlyNew != null && !onlyNew.isBlank(),
-        employer == null || employer.isBlank() ? null : employer.strip());
+        employer == null || employer.isBlank() ? null : employer.strip(),
+        EducationLevel.ofParam(education));
   }
 
   @GetMapping("/ulozene")
