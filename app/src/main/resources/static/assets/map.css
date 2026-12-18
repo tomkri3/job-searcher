@@ -1,0 +1,53 @@
+/* Map page. Colours come from the variables of app.css. */
+.mapmain { max-width: none; padding: 0 .5rem .5rem; }
+.mapfilters {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem;
+  padding: .3rem .4rem; color: var(--quiet); font-size: .92rem;
+}
+.mapfilters-text { flex: 1 1 12rem; }
+.mapfilters-edit {
+  display: inline-block; padding: .55rem 1.1rem; min-height: 44px; line-height: 1.6;
+  border: 2px solid var(--accent); border-radius: 999px; background: var(--accent-soft);
+  color: var(--ink); font-weight: 600; text-decoration: none;
+}
+.maplegend { display: flex; flex-wrap: wrap; gap: .2rem 1rem; padding: 0 .4rem .4rem; font-size: .88rem; color: var(--quiet); }
+.maplegend-item { display: inline-flex; align-items: center; gap: .3rem; }
+
+.mapbox {
+  width: 100%; height: calc(100vh - 11rem); height: calc(100dvh - 11rem); min-height: 280px;
+  border: 2px solid var(--line); border-radius: var(--radius); background: var(--soft);
+}
+.mapunplaced, .mapstatus { margin: .5rem .4rem 0; color: var(--quiet); }
+.mapunplaced a { display: inline-block; padding: .4rem .3rem; min-height: 44px; line-height: 2; }
+.mapstatus:empty { display: none; }
+
+/* markers: coloured circles with the number of offers */
+.pinwrap { background: none; border: 0; }
+.pin {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+  border: 3px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(0, 0, 0, .5);
+  color: #fff; font-weight: 700; font-size: .9rem; background: var(--quiet);
+}
+.pin.small { display: inline-block; width: 16px; height: 16px; border-width: 2px; vertical-align: middle; }
+.pin.tier-1 { background: var(--accent); }
+.pin.tier-2 { background: var(--ink); }
+.pin.tier-3 { background: var(--warn-line); color: var(--ink); }
+.pin.tier-9 { background: var(--quiet); }
+
+/* popups: big tap targets */
+.leaflet-popup-content { margin: .7rem .8rem; font: inherit; color: var(--ink); }
+.leaflet-popup-close-button { width: 44px !important; height: 44px !important; font-size: 28px !important; line-height: 44px !important; padding: 0 !important; }
+.mappopup-head { font-weight: 700; margin: 0 1.8rem .4rem 0; }
+.mappopup-list { list-style: none; margin: 0; padding: 0; max-height: 45vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.mappopup-list li { border-top: 1px solid var(--line); }
+.mappopup-job {
+  display: block; padding: .6rem .2rem; min-height: 44px; color: var(--ink); text-decoration: none;
+}
+.mappopup-job:active, .mappopup-job:hover { background: var(--accent-soft); }
+.mappopup-title { font-weight: 700; color: var(--accent); margin-right: .4rem; }
+.mappopup-meta { display: block; color: var(--quiet); font-size: .9rem; }
+
+@media (max-width: 640px) {
+  .mapmain { padding: 0 .25rem .25rem; }
+  .mapbox { border-radius: 6px; }
+}

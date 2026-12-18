@@ -56,6 +56,32 @@ class JobRepository {
     return jdbc.sql("select * from job_list").query(JOB_ROW).list();
   }
 
+  /**
+   * The map point (lat, lon) of every job that has one: the address point of the job's in-area
+   * workplace (newest listing first, a workplace with a RUIAN address before one without), else the
+   * point of its municipality. Jobs without a stored point are missing.
+   */
+  Map<Long, double[]> jobPoints() {
+    var out = new java.util.HashMap<Long, double[]>();
+    jdbc.sql(
+            "select v.job_id, coalesce(ga.lat, gm.lat) as lat, coalesce(ga.lon, gm.lon) as lon"
+                + " from job_list v join lateral ("
+                + "   select l.ruian_address_code, trim(l.municipality_code) as muni"
+                + "   from job_ad a join job_ad_location l on l.ad_id = a.id"
+                + "   where a.job_id = v.job_id and a.closed_at is null and l.in_area"
+                + "   order by (a.id = v.ad_id) desc, (l.ruian_address_code is not null) desc, l.ord"
+                + "   limit 1) loc on true"
+                + " left join geo_point ga on ga.kind = 'address' and ga.code = loc.ruian_address_code"
+                + " left join geo_point gm on gm.kind = 'municipality' and gm.code = loc.muni"
+                + " where coalesce(ga.lat, gm.lat) is not null")
+        .query((rs, n) -> {
+          out.put(rs.getLong(1), new double[] {rs.getDouble(2), rs.getDouble(3)});
+          return null;
+        })
+        .list();
+    return out;
+  }
+
   Optional<JobRow> job(long id) {
     return jdbc.sql("select * from job_list where job_id = ?").param(id).query(JOB_ROW).optional();
   }
