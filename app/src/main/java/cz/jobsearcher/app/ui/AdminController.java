@@ -1,5 +1,6 @@
 package cz.jobsearcher.app.ui;
 
+import cz.jobsearcher.app.geo.GeoService;
 import cz.jobsearcher.app.imports.ImportService;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,18 +24,35 @@ class AdminController {
           "bezi", "Import už běží.",
           "vypnuto", "Import je vypnutý (JOBSEARCHER_IMPORT_ENABLED).",
           "nenastaveno",
-              "Import nelze spustit: chybí soukromá konfigurace (JOBSEARCHER_PRIVATE_CONFIG).");
+              "Import nelze spustit: chybí soukromá konfigurace (JOBSEARCHER_PRIVATE_CONFIG).",
+          "souradnice", "Doplňování souřadnic běží na pozadí.",
+          "souradnice-bezi", "Souřadnice se už doplňují.",
+          "souradnice-vypnuto", "Doplňování souřadnic je vypnuté (JOBSEARCHER_IMPORT_ENABLED).");
 
   record RunView(JobRepository.CrawlRun run, String started, String finished) {}
 
   private final JobRepository repo;
   private final Clock clock;
   private final ImportService importer;
+  private final GeoService geo;
 
-  AdminController(JobRepository repo, Clock clock, ImportService importer) {
+  AdminController(JobRepository repo, Clock clock, ImportService importer, GeoService geo) {
     this.repo = repo;
     this.clock = clock;
     this.importer = importer;
+    this.geo = geo;
+  }
+
+  /** Starts the geocoder in the background: fills in the missing map points. */
+  @PostMapping("/admin/souradnice")
+  String startGeocoder() {
+    String code =
+        switch (geo.startManual()) {
+          case STARTED -> "souradnice";
+          case ALREADY_RUNNING -> "souradnice-bezi";
+          case DISABLED -> "souradnice-vypnuto";
+        };
+    return "redirect:/admin?import=" + code;
   }
 
   /**
@@ -58,6 +76,7 @@ class AdminController {
     model.addAttribute("notice", NOTICES.get(notice == null ? "" : notice));
     model.addAttribute("importEnabled", importer.enabled());
     model.addAttribute("importRunning", importer.isRunning());
+    model.addAttribute("geoRunning", geo.isRunning());
     List<RunView> runs =
         repo.lastRuns(30).stream()
             .map(r -> new RunView(r, stamp(r.started()), stamp(r.finished())))

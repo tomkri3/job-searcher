@@ -12,6 +12,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    // Map libraries, served from the app itself (no CDN).
+    implementation("org.webjars.npm:leaflet:1.9.4")
+    implementation("org.webjars.npm:leaflet.markercluster:1.5.3")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(testFixtures(project(":store")))

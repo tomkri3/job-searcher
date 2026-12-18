@@ -39,17 +39,9 @@ class OffersController {
       Model model) {
     List<JobRow> all = repo.allJobs();
     Visit visit = (Visit) request.getAttribute(VisitInterceptor.ATTRIBUTE);
-    Set<String> selected = new LinkedHashSet<>(towns == null ? List.of() : towns);
-    Integer minWage = parseWage(wage);
-    var filter =
-        new OfferService.Filter(
-            query == null ? "" : query.strip(),
-            selected,
-            "vse".equals(work),
-            minWage,
-            OfferService.SORT_NEWEST.equals(sort),
-            onlyNew != null && !onlyNew.isBlank(),
-            employer == null || employer.isBlank() ? null : employer.strip());
+    var filter = filterOf(query, towns, work, wage, sort, onlyNew, employer);
+    Set<String> selected = filter.towns();
+    Integer minWage = filter.minWage();
     var page = offers.offers(all, filter, visit);
     frame(model, "nabidky", all, request);
     model.addAttribute("page", page);
@@ -65,6 +57,25 @@ class OffersController {
     model.addAttribute("employerName", employerName(all, filter.employer()));
     model.addAttribute("languageName", ui.languageName());
     return "offers";
+  }
+
+  /** The list filter from the GET parameters; the map page reads them the same way. */
+  static OfferService.Filter filterOf(
+      String query,
+      List<String> towns,
+      String work,
+      String wage,
+      String sort,
+      String onlyNew,
+      String employer) {
+    return new OfferService.Filter(
+        query == null ? "" : query.strip(),
+        new LinkedHashSet<>(towns == null ? List.of() : towns),
+        "vse".equals(work),
+        parseWage(wage),
+        OfferService.SORT_NEWEST.equals(sort),
+        onlyNew != null && !onlyNew.isBlank(),
+        employer == null || employer.isBlank() ? null : employer.strip());
   }
 
   @GetMapping("/ulozene")

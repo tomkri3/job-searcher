@@ -14,6 +14,10 @@
   <span th:if="${!importEnabled}">Import je vypnutý (JOBSEARCHER_IMPORT_ENABLED).</span>
   <span th:if="${importEnabled and importRunning}">Import právě běží.</span>
 </form>
+<form method="post" th:action="@{/admin/souradnice}">
+  <button type="submit" th:disabled="${!importEnabled or geoRunning}">Doplnit souřadnice</button>
+  <span th:if="${geoRunning}">Souřadnice se právě doplňují.</span>
+</form>
 <h1 class="pagehead">Posledních 30 běhů sběru</h1>
 <div class="tablewrap">
 <table class="plain">

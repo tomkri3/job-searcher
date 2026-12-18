@@ -14,6 +14,7 @@
   <a class="brand" th:href="@{/}">Hledání práce</a>
   <nav class="tabs">
     <a th:href="@{/}" th:classappend="${tab == 'nabidky'} ? 'active'">Nabídky</a>
+    <a th:href="@{/mapa}" th:classappend="${tab == 'mapa'} ? 'active'">Mapa</a>
     <a th:href="@{/ulozene}" th:classappend="${tab == 'ulozene'} ? 'active'">Uložené (<span th:text="${counts.saved}">0</span>)</a>
     <a th:href="@{/odpovezeno}" th:classappend="${tab == 'odpovezeno'} ? 'active'">Odpovězeno (<span th:text="${counts.applied}">0</span>)</a>
     <a th:href="@{/skryte}" th:classappend="${tab == 'skryte'} ? 'active'">Skryté (<span th:text="${counts.hidden}">0</span>)</a>

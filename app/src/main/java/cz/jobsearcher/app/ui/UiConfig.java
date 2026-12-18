@@ -16,6 +16,7 @@ class UiConfig implements WebMvcConfigurer {
   public void addInterceptors(InterceptorRegistry registry) {
     registry
         .addInterceptor(visits)
-        .addPathPatterns("/", "/ulozene", "/odpovezeno", "/skryte", "/nabidka/*");
+        .addPathPatterns(
+            "/", "/ulozene", "/odpovezeno", "/skryte", "/nabidka/*", "/mapa", "/mapa/data");
   }
 }
