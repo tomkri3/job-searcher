@@ -198,12 +198,18 @@ class JobRepository {
       Integer added,
       Integer changed,
       Integer closed,
-      String error) {}
+      String error,
+      boolean unchanged,
+      Integer httpRequests,
+      Integer aresLookups,
+      Integer aresErrors,
+      String triggeredBy) {}
 
   List<CrawlRun> lastRuns(int limit) {
     return jdbc.sql(
             "select id, source_code, started_at, finished_at, status, ads_seen, ads_new,"
-                + " ads_changed, ads_closed, error from crawl_run"
+                + " ads_changed, ads_closed, error, unchanged, http_requests, ares_lookups,"
+                + " ares_errors, triggered_by from crawl_run"
                 + " order by started_at desc, id desc limit ?")
         .param(limit)
         .query((rs, n) ->
@@ -217,7 +223,12 @@ class JobRepository {
                 (Integer) rs.getObject(7),
                 (Integer) rs.getObject(8),
                 (Integer) rs.getObject(9),
-                rs.getString(10)))
+                rs.getString(10),
+                rs.getBoolean(11),
+                (Integer) rs.getObject(12),
+                (Integer) rs.getObject(13),
+                (Integer) rs.getObject(14),
+                rs.getString(15)))
         .list();
   }
 

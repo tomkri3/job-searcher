@@ -173,3 +173,5 @@ body.login input { padding: .6rem; font: inherit; border: 2px solid var(--line);
   .req-list dt { float: none; width: auto; }
   .req-list dd { margin-left: 0; }
 }
+
+.notice { padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--soft); }

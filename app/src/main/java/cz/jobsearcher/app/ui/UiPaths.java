@@ -10,7 +10,15 @@ public final class UiPaths {
   public static final String LOGIN = "/prihlaseni";
 
   private static final Set<String> EXACT =
-      Set.of("/", "/ulozene", "/odpovezeno", "/skryte", "/admin", LOGIN, "/odhlaseni");
+      Set.of(
+          "/",
+          "/ulozene",
+          "/odpovezeno",
+          "/skryte",
+          "/admin",
+          "/admin/import",
+          LOGIN,
+          "/odhlaseni");
   private static final Pattern JOB = Pattern.compile("/nabidka/[0-9]{1,18}(/(stav|poznamka))?");
   private static final String ASSETS = "/assets/";
 

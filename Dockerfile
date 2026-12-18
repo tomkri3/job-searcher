@@ -5,7 +5,7 @@ FROM gradle:9.8.0-jdk25-alpine AS build
 ENV GRADLE_USER_HOME=/home/gradle/.gradle
 WORKDIR /workspace
 COPY settings.gradle.kts build.gradle.kts gradle.properties ./
-# What :app:bootJar needs: app -> store -> companies. The other modules of settings.gradle.kts
+# What :app:bootJar needs: app -> store -> companies, and app -> jobs. The other modules of settings.gradle.kts
 # only need to exist as (empty) directories, because Gradle 9 fails on a missing project dir.
 COPY app/build.gradle.kts app/
 COPY app/src/main app/src/main
@@ -13,6 +13,8 @@ COPY store/build.gradle.kts store/
 COPY store/src/main store/src/main
 COPY companies/build.gradle.kts companies/
 COPY companies/src/main companies/src/main
+COPY jobs/build.gradle.kts jobs/
+COPY jobs/src/main jobs/src/main
 RUN mkdir -p crawler websites sources poc
 RUN --mount=type=cache,id=job-searcher-gradle,target=/home/gradle/.gradle \
     gradle :app:bootJar -x test --no-daemon --console=plain

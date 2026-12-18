@@ -93,7 +93,7 @@ public final class DataExporter {
           municipality_code = excluded.municipality_code,
           municipality_name = excluded.municipality_name, address_text = excluded.address_text,
           postal_code = excluded.postal_code, ruian_address_code = excluded.ruian_address_code,
-          origin = 'area_list',
+          origin = 'area_list', needs_enrichment = false,
           loaded_at = now()
         """;
     return batch(
