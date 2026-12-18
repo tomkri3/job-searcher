@@ -113,7 +113,7 @@ changed file.
 
 Only one run can be active (a Postgres advisory lock), so a manual and a scheduled run never
 overlap. A run killed with the container is closed as failed by the next run. The `/admin` table
-shows for each run: trigger, status, unchanged (304), MPSV requests, seen, new, changed, closed,
+shows for each run: trigger, status, unchanged (304), HTTP requests (of any source), seen, new, changed, closed,
 ARES lookups and errors, and the error text.
 
 ### Job boards
