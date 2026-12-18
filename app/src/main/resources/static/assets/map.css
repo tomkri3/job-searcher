@@ -1,5 +1,12 @@
 /* Map page. Colours come from the variables of app.css. */
-.mapmain { max-width: none; padding: 0 .5rem .5rem; }
+/* The page is exactly one screen high: app bar, filter line, legend, the map taking all that is
+   left, then the notes. No height arithmetic in script, so nothing can drift when a row wraps or
+   the legend appears late. */
+body.mappage { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.mapmain {
+  max-width: none; width: 100%; padding: 0 .5rem .5rem;
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+}
 .mapfilters {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem;
   padding: .3rem .4rem; color: var(--quiet); font-size: .92rem;
@@ -14,7 +21,7 @@
 .maplegend-item { display: inline-flex; align-items: center; gap: .3rem; }
 
 .mapbox {
-  width: 100%; height: calc(100vh - 11rem); height: calc(100dvh - 11rem); min-height: 280px;
+  width: 100%; flex: 1 1 auto; min-height: 280px;
   border: 2px solid var(--line); border-radius: var(--radius); background: var(--soft);
 }
 .mapunplaced, .mapstatus { margin: .5rem .4rem 0; color: var(--quiet); }

@@ -70,6 +70,19 @@ class MapPageTest extends UiTestBase {
         .isEqualTo(401);
   }
 
+  /**
+   * The map height must come from the layout (a one-screen flex column), not from arithmetic that
+   * goes stale when the legend or a wrapped filter line appears after the first measurement.
+   */
+  @Test
+  void theMapIsSizedByTheLayoutNotByScript() throws Exception {
+    var css = mvc.perform(get("/assets/map.css")).andReturn().getResponse().getContentAsString();
+    var js = mvc.perform(get("/assets/map.js")).andReturn().getResponse().getContentAsString();
+    assertThat(css).contains("body.mappage").contains("100dvh").contains("flex: 1 1 auto");
+    assertThat(css).doesNotContain("calc(100");
+    assertThat(js).doesNotContain("style.height").doesNotContain("innerHeight");
+  }
+
   @Test
   void thePageHasTheTabTheMapAndALinkBackToTheListWithTheSameFilters() throws Exception {
     seed.town("500001", "Testov");

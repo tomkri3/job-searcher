@@ -8,25 +8,18 @@
   }
   var status = document.getElementById('mapstatus');
 
-  // The map fills the screen below the app bar and the filter line.
-  function resize() {
-    var top = el.getBoundingClientRect().top + window.pageYOffset;
-    var below = document.getElementById('mapunplaced');
-    var reserve = 20 + (below && !below.hidden ? below.offsetHeight : 0);
-    el.style.height = Math.max(280, window.innerHeight - top - reserve) + 'px';
-    if (map) {
-      map.invalidateSize();
-    }
-  }
-
   var map = null;
-  resize();
   map = L.map(el, { zoomControl: true, maxZoom: 19 }).setView([49.8, 15.5], 7);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
   }).addTo(map);
-  window.addEventListener('resize', resize);
+  // The box is sized by CSS (flex); tell Leaflet whenever it changes.
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(function () { map.invalidateSize(); }).observe(el);
+  } else {
+    window.addEventListener('resize', function () { map.invalidateSize(); });
+  }
 
   function plural(n, one, few, many) {
     return n === 1 ? one : (n >= 2 && n <= 4 ? few : many);
@@ -141,7 +134,6 @@
       document.getElementById('mapunplaced-text').textContent =
         n + ' ' + plural(n, 'nabídka nemá', 'nabídky nemají', 'nabídek nemá') + ' na mapě místo.';
       unplaced.hidden = false;
-      resize();
     }
   }
 
