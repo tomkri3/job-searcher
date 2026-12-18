@@ -63,7 +63,7 @@ class RawSearchCacheTest {
         .isEqualTo("Popis firmy A");
     assertThat(raw.path("query").path("original").asString("")).isEqualTo("q");
     // the matcher result file stays unchanged in shape and version
-    assertThat(WebsiteMatcher.VERSION).isEqualTo(3);
+    assertThat(WebsiteMatcher.VERSION).isEqualTo(4);
   }
 
   @Test

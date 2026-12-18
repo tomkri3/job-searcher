@@ -35,6 +35,10 @@ import org.slf4j.LoggerFactory;
  * ares-cache/&lt;ico&gt;.json | &lt;ico&gt;.404
  * validation/{results.jsonl,run.json,sample.csv,truth-*.csv,report-*.md}
  * validation/&lt;label&gt;/{results.jsonl,run.json}
+ * validation/&lt;set&gt;/{sample.csv,truth-*.csv,report-*.md}
+ * validation/&lt;set&gt;/&lt;label&gt;/{results.jsonl,run.json}
+ * phase2/aggregator-search/&lt;n&gt;.json
+ * phase2/job-sources.csv
  * match-cache*&#47;results/&lt;ico&gt;.json
  * match-cache*&#47;search/&lt;provider&gt;/&lt;hash&gt;.json
  * </pre>
@@ -52,6 +56,13 @@ public final class DataBundle {
           Pattern.compile("validation/truth-" + SEG + "\\.csv"),
           Pattern.compile("validation/report-" + SEG + "\\.md"),
           Pattern.compile("validation/" + SEG + "/(results\\.jsonl|run\\.json)"),
+          // sample sets (validation/fresh/...): sample, truth, reports and the runs one level down
+          Pattern.compile("validation/" + SEG + "/sample\\.csv"),
+          Pattern.compile("validation/" + SEG + "/truth-" + SEG + "\\.csv"),
+          Pattern.compile("validation/" + SEG + "/report-" + SEG + "\\.md"),
+          Pattern.compile("validation/" + SEG + "/" + SEG + "/(results\\.jsonl|run\\.json)"),
+          Pattern.compile("phase2/aggregator-search/[0-9]{1,4}\\.json"),
+          Pattern.compile("phase2/job-sources\\.csv"),
           Pattern.compile("match-cache[A-Za-z0-9_\\-]{0,60}/results/" + ID + "\\.json"),
           Pattern.compile(
               "match-cache[A-Za-z0-9_\\-]{0,60}/search/[A-Za-z0-9_\\-]{1,40}/" + ID + "\\.json"));
@@ -114,10 +125,12 @@ public final class DataBundle {
       }
     }
     DataFiles.searchFiles(dataDir).forEach(f -> collect(files, dataDir, f.path()));
-    Path val = dataDir.resolve("validation");
-    collect(files, dataDir, val.resolve("sample.csv"));
-    DataFiles.list(val, "truth-*.csv").forEach(p -> collect(files, dataDir, p));
-    DataFiles.list(val, "report-*.md").forEach(p -> collect(files, dataDir, p));
+    for (var set : DataFiles.sampleSets(dataDir)) {
+      collect(files, dataDir, set.dir().resolve("sample.csv"));
+      DataFiles.list(set.dir(), "truth-*.csv").forEach(p -> collect(files, dataDir, p));
+    }
+    DataFiles.reportFiles(dataDir).values().forEach(p -> collect(files, dataDir, p));
+    collect(files, dataDir, DataFiles.jobSourcesFile(dataDir));
 
     var seen = new HashSet<String>();
     int entries = 0;

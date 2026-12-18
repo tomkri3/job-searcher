@@ -194,4 +194,36 @@ class AppIT {
                 .asLong())
         .isEqualTo(2);
   }
+
+  @Test
+  @Order(4)
+  void uploadCarriesTheFreshSetPhase2SearchesAndJobSources() throws Exception {
+    Path data = tmp.resolve("data-extra");
+    Files.createDirectories(data);
+    Fixtures.write(data);
+    Fixtures.writeExtra(data);
+    var bos = new ByteArrayOutputStream();
+    DataBundle.write(data, bos);
+
+    var up = call("POST", "/api/data/upload", OK, bos.toByteArray());
+    assertThat(up.statusCode()).isEqualTo(200);
+    JsonNode result = JSON.readTree(up.body());
+    assertThat(result.path("verify").path("ok").asBoolean()).isTrue();
+    assertThat(result.path("exported").path("job_source").asLong()).isEqualTo(2);
+    assertThat(result.path("exported").path("sample_company").asLong()).isEqualTo(5);
+    assertThat(result.path("exported").path("search_response").asLong()).isEqualTo(5);
+
+    var down = call("GET", "/api/data/download", OK, null);
+    Path out = tmp.resolve("out-extra");
+    Files.createDirectories(out);
+    DataBundle.extract(new ByteArrayInputStream(down.body()), out, DataBundle.Limits.DEFAULT);
+    assertThat(DataBundle.listFiles(out))
+        .contains(
+            "validation/fresh/sample.csv",
+            "validation/fresh/chrome/results.jsonl",
+            "validation/fresh/report-chrome.md",
+            "match-cache-chrome/search/seznam-chrome/dddd.json",
+            "phase2/aggregator-search/01.json",
+            "phase2/job-sources.csv");
+  }
 }

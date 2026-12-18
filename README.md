@@ -28,7 +28,8 @@ back. Every endpoint except `GET /actuator/health` needs `Authorization: Bearer 
 | `GET /api/data/download` | zip bundle rebuilt from the database |
 
 A bundle holds only the files the loader reads (company list, ARES cache, match runs and result
-caches, search responses, sample, ground truth, reports); never the RES CSV, domain lists,
+caches, search responses, validation samples with ground truth and reports, phase 2 searches and
+  the job-source catalogue); never the RES CSV, domain lists,
 registers, logs or config. Uploads are limited in file count and size and anything outside the
 known paths is refused.
 

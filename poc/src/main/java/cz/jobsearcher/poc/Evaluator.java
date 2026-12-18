@@ -73,6 +73,12 @@ public final class Evaluator {
     return t != null && equivalents(resultSite, cands).contains(t);
   }
 
+  /** True if the result is the same site as any of the truth sites. */
+  public static boolean sameSiteAny(
+      String resultSite, List<String> truthSites, List<CandidateAttempt> cands) {
+    return truthSites.stream().anyMatch(t -> sameSite(resultSite, t, cands));
+  }
+
   public static Outcome classify(ResultRow row, Truth truth) {
     if (truth.status() == Truth.Status.UNSURE) {
       return Outcome.UNSURE;
@@ -85,7 +91,9 @@ public final class Evaluator {
     if (!gave) {
       return Outcome.MISSED;
     }
-    return sameSite(r.website(), truth.website(), r.candidates()) ? Outcome.CORRECT : Outcome.WRONG;
+    return sameSiteAny(r.website(), truth.websites(), r.candidates())
+        ? Outcome.CORRECT
+        : Outcome.WRONG;
   }
 
   public static Evaluation evaluate(

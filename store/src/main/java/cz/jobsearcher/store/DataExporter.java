@@ -60,6 +60,7 @@ public final class DataExporter {
     rows.put("sample_company", samples(dataDir, ds));
     rows.put("ground_truth", groundTruth(dataDir, ds));
     rows.put("validation_report", reports(dataDir, ds));
+    rows.put("job_source", jobSources(dataDir, ds));
     rows.forEach((t, n) -> LOG.info("exported {}: {} rows", t, n));
     return new ExportReport(rows);
   }
@@ -138,7 +139,7 @@ public final class DataExporter {
             String n = f.getFileName().toString();
             boolean nf = n.endsWith(".404");
             ps.setString(1, n.substring(0, n.lastIndexOf('.')));
-            ps.setString(2, nf ? null : DataFiles.readText(f));
+            ps.setString(2, nf ? null : DataFiles.jsonbSafe(DataFiles.readText(f)));
             ps.setBoolean(3, nf);
             ps.setTimestamp(4, Timestamp.from(DataFiles.mtime(f)));
             add.run();
@@ -309,12 +310,13 @@ public final class DataExporter {
     String sql =
         """
         insert into search_response (cache_set, provider, query_hash, normalised_query, ico,
-          hit_count, raw, file_sha256, fetched_at)
-        values (?,?,?,?,?,?,?::jsonb,?,?)
+          hit_count, raw, file_sha256, fetched_at, source_file)
+        values (?,?,?,?,?,?,?::jsonb,?,?,?)
         on conflict (cache_set, provider, query_hash) do update set
           normalised_query = excluded.normalised_query, ico = excluded.ico,
           hit_count = excluded.hit_count, raw = excluded.raw, file_sha256 = excluded.file_sha256,
-          fetched_at = excluded.fetched_at, loaded_at = now()
+          fetched_at = excluded.fetched_at, source_file = excluded.source_file,
+          loaded_at = now()
         """;
     var files = DataFiles.searchFiles(data);
     return batch(
@@ -325,33 +327,31 @@ public final class DataExporter {
             String text = DataFiles.readText(f.path());
             JsonNode n = DataFiles.MAPPER.readTree(text);
             String q = str(n, "query");
-            JsonNode hits = n.get("hits");
+            // phase2 files are {"query", "response": <raw Brave JSON>}: the matcher's cache
+            // stores the normalised query and parsed hits; here the hits are the web results
+            boolean phase2 = f.sourceFile() != null;
+            JsonNode hits = phase2 ? n.path("response").path("web").path("results") : n.get("hits");
             ps.setString(1, f.cacheSet());
             ps.setString(2, f.provider());
             ps.setString(3, f.queryHash());
-            ps.setString(4, q);
-            ps.setString(5, icoOfQuery(q));
+            ps.setString(4, phase2 ? DataFiles.normaliseQuery(q) : q);
+            ps.setString(5, phase2 ? null : icoOfQuery(q));
             ps.setObject(6, hits != null && hits.isArray() ? hits.size() : null, Types.INTEGER);
-            ps.setString(7, text);
+            ps.setString(7, DataFiles.jsonbSafe(text));
             ps.setString(8, DataFiles.sha256(f.path()));
             ps.setTimestamp(9, Timestamp.from(DataFiles.mtime(f.path())));
+            ps.setString(10, f.sourceFile());
             add.run();
           }
         });
   }
 
   private static long samples(Path data, DataSource ds) {
-    Path f = data.resolve("validation").resolve("sample.csv");
-    if (!Files.isRegularFile(f)) {
-      return 0;
-    }
-    var rows = new LinkedHashMap<String, Map<String, String>>();
-    Csv.read(f).forEach(r -> rows.put(r.get("ico"), r));
     String sql =
         """
-        insert into sample_company (ico, res_name, ares_name, ares_active, legal_form,
-          natural_person, band, address) values (?,?,?,?,?,?,?,?)
-        on conflict (ico) do update set res_name = excluded.res_name,
+        insert into sample_company (sample_set, ico, res_name, ares_name, ares_active, legal_form,
+          natural_person, band, address) values (?,?,?,?,?,?,?,?,?)
+        on conflict (sample_set, ico) do update set res_name = excluded.res_name,
           ares_name = excluded.ares_name, ares_active = excluded.ares_active,
           legal_form = excluded.legal_form, natural_person = excluded.natural_person,
           band = excluded.band, address = excluded.address, loaded_at = now()
@@ -360,16 +360,25 @@ public final class DataExporter {
         ds,
         sql,
         (ps, add) -> {
-          for (var r : rows.values()) {
-            ps.setString(1, r.get("ico"));
-            ps.setString(2, blankToNull(r.get("res_name")));
-            ps.setString(3, blankToNull(r.get("ares_name")));
-            ps.setObject(4, parseBool(r.get("ares_active")), Types.BOOLEAN);
-            ps.setString(5, blankToNull(r.get("legal_form")));
-            ps.setObject(6, parseBool(r.get("natural_person")), Types.BOOLEAN);
-            ps.setString(7, blankToNull(r.get("band")));
-            ps.setString(8, blankToNull(r.get("address")));
-            add.run();
+          for (var set : DataFiles.sampleSets(data)) {
+            Path f = set.dir().resolve("sample.csv");
+            if (!Files.isRegularFile(f)) {
+              continue;
+            }
+            var rows = new LinkedHashMap<String, Map<String, String>>();
+            Csv.read(f).forEach(r -> rows.put(r.get("ico"), r));
+            for (var r : rows.values()) {
+              ps.setString(1, set.name());
+              ps.setString(2, r.get("ico"));
+              ps.setString(3, blankToNull(r.get("res_name")));
+              ps.setString(4, blankToNull(r.get("ares_name")));
+              ps.setObject(5, parseBool(r.get("ares_active")), Types.BOOLEAN);
+              ps.setString(6, blankToNull(r.get("legal_form")));
+              ps.setObject(7, parseBool(r.get("natural_person")), Types.BOOLEAN);
+              ps.setString(8, blankToNull(r.get("band")));
+              ps.setString(9, blankToNull(r.get("address")));
+              add.run();
+            }
           }
         });
   }
@@ -378,24 +387,30 @@ public final class DataExporter {
     return s == null || s.isBlank() ? null : Boolean.parseBoolean(s.trim());
   }
 
-  /** Truth rows by ICO: truth-*.csv in name order, then sample.csv; first labelled row wins. */
+  /**
+   * Truth rows keyed by "sample_set/ico": per set truth-*.csv in name order, then sample.csv; the
+   * first labelled row wins. source_file is relative to validation/ ("fresh/truth-part1.csv").
+   */
   static Map<String, Map<String, String>> truthRows(Path data) {
-    Path val = data.resolve("validation");
-    var files = new ArrayList<Path>(DataFiles.list(val, "truth-*.csv"));
-    if (Files.isRegularFile(val.resolve("sample.csv"))) {
-      files.add(val.resolve("sample.csv"));
-    }
     var out = new TreeMap<String, Map<String, String>>();
-    for (Path f : files) {
-      for (var r : Csv.read(f)) {
-        String ico = r.get("ico");
-        String status = blankToNull(r.get("truth_status"));
-        if (ico == null || ico.isBlank() || status == null || out.containsKey(ico)) {
-          continue;
+    for (var set : DataFiles.sampleSets(data)) {
+      var files = new ArrayList<Path>(DataFiles.list(set.dir(), "truth-*.csv"));
+      if (Files.isRegularFile(set.dir().resolve("sample.csv"))) {
+        files.add(set.dir().resolve("sample.csv"));
+      }
+      for (Path f : files) {
+        for (var r : Csv.read(f)) {
+          String ico = r.get("ico");
+          String status = blankToNull(r.get("truth_status"));
+          String key = set.name() + "/" + ico;
+          if (ico == null || ico.isBlank() || status == null || out.containsKey(key)) {
+            continue;
+          }
+          var m = new LinkedHashMap<>(r);
+          m.put("sample_set", set.name());
+          m.put("source_file", set.prefix() + f.getFileName());
+          out.put(key, m);
         }
-        var m = new LinkedHashMap<>(r);
-        m.put("source_file", f.getFileName().toString());
-        out.put(ico, m);
       }
     }
     return out;
@@ -405,12 +420,12 @@ public final class DataExporter {
     var rows = truthRows(data);
     String sql =
         """
-        insert into ground_truth (ico, name, address, true_website, truth_status, evidence_url,
-          notes, source_file) values (?,?,?,?,?,?,?,?)
-        on conflict (ico) do update set name = excluded.name, address = excluded.address,
-          true_website = excluded.true_website, truth_status = excluded.truth_status,
-          evidence_url = excluded.evidence_url, notes = excluded.notes,
-          source_file = excluded.source_file, loaded_at = now()
+        insert into ground_truth (sample_set, ico, name, address, true_website, truth_status,
+          evidence_url, notes, source_file) values (?,?,?,?,?,?,?,?,?)
+        on conflict (sample_set, ico) do update set name = excluded.name,
+          address = excluded.address, true_website = excluded.true_website,
+          truth_status = excluded.truth_status, evidence_url = excluded.evidence_url,
+          notes = excluded.notes, source_file = excluded.source_file, loaded_at = now()
         """;
     return batch(
         ds,
@@ -418,21 +433,22 @@ public final class DataExporter {
         (ps, add) -> {
           for (var r : rows.values()) {
             String name = blankToNull(r.get("name"));
-            ps.setString(1, r.get("ico"));
-            ps.setString(2, name != null ? name : blankToNull(r.get("res_name")));
-            ps.setString(3, blankToNull(r.get("address")));
-            ps.setString(4, blankToNull(r.get("true_website")));
-            ps.setString(5, r.get("truth_status").trim());
-            ps.setString(6, blankToNull(r.get("truth_evidence_url")));
-            ps.setString(7, blankToNull(r.get("truth_notes")));
-            ps.setString(8, r.get("source_file"));
+            ps.setString(1, r.get("sample_set"));
+            ps.setString(2, r.get("ico"));
+            ps.setString(3, name != null ? name : blankToNull(r.get("res_name")));
+            ps.setString(4, blankToNull(r.get("address")));
+            ps.setString(5, blankToNull(r.get("true_website")));
+            ps.setString(6, r.get("truth_status").trim());
+            ps.setString(7, blankToNull(r.get("truth_evidence_url")));
+            ps.setString(8, blankToNull(r.get("truth_notes")));
+            ps.setString(9, r.get("source_file"));
             add.run();
           }
         });
   }
 
   private static long reports(Path data, DataSource ds) {
-    var files = DataFiles.list(data.resolve("validation"), "report-*.md");
+    var files = DataFiles.reportFiles(data);
     String sql =
         """
         insert into validation_report (label, markdown, file_mtime) values (?,?,?)
@@ -443,18 +459,78 @@ public final class DataExporter {
         ds,
         sql,
         (ps, add) -> {
-          for (Path f : files) {
-            String n = f.getFileName().toString();
-            ps.setString(1, reportLabel(n));
-            ps.setString(2, DataFiles.readText(f));
-            ps.setTimestamp(3, Timestamp.from(DataFiles.mtime(f)));
+          for (var e : files.entrySet()) {
+            ps.setString(1, e.getKey());
+            ps.setString(2, DataFiles.readText(e.getValue()));
+            ps.setTimestamp(3, Timestamp.from(DataFiles.mtime(e.getValue())));
             add.run();
           }
         });
   }
 
-  static String reportLabel(String fileName) {
-    return fileName.substring("report-".length(), fileName.length() - ".md".length());
+  /** Columns of phase2/job-sources.csv, in file order (also the table's columns). */
+  static final List<String> JOB_SOURCE_COLUMNS =
+      List.of(
+          "host",
+          "type",
+          "found_via",
+          "region_page_url",
+          "region_ad_count",
+          "robots_allows_listing",
+          "terms_url",
+          "terms_verdict",
+          "terms_quote",
+          "machine_access",
+          "shows_employer_name",
+          "shows_ico",
+          "original_or_aggregator",
+          "active",
+          "notes");
+
+  /** Rows of the job-source catalogue by host (the last row of a duplicated host wins). */
+  static Map<String, Map<String, String>> jobSourceRows(Path data) {
+    Path f = DataFiles.jobSourcesFile(data);
+    var out = new TreeMap<String, Map<String, String>>();
+    if (Files.isRegularFile(f)) {
+      for (var r : Csv.read(f)) {
+        String host = r.get("host");
+        if (host != null && !host.isBlank()) {
+          out.put(host.trim(), r);
+        }
+      }
+    }
+    return out;
+  }
+
+  private static long jobSources(Path data, DataSource ds) {
+    var rows = jobSourceRows(data);
+    String cols = String.join(", ", JOB_SOURCE_COLUMNS);
+    String marks = String.join(",", java.util.Collections.nCopies(JOB_SOURCE_COLUMNS.size(), "?"));
+    String updates =
+        JOB_SOURCE_COLUMNS.stream()
+            .skip(1)
+            .map(c -> c + " = excluded." + c)
+            .collect(java.util.stream.Collectors.joining(", "));
+    String sql =
+        "insert into job_source ("
+            + cols
+            + ") values ("
+            + marks
+            + ") on conflict (host) do update set "
+            + updates
+            + ", loaded_at = now()";
+    return batch(
+        ds,
+        sql,
+        (ps, add) -> {
+          for (var e : rows.entrySet()) {
+            ps.setString(1, e.getKey());
+            for (int i = 1; i < JOB_SOURCE_COLUMNS.size(); i++) {
+              ps.setString(i + 1, blankToNull(e.getValue().get(JOB_SOURCE_COLUMNS.get(i))));
+            }
+            add.run();
+          }
+        });
   }
 
   // ---------------------------------------------------------------- jdbc

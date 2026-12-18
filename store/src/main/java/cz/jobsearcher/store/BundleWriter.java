@@ -83,6 +83,7 @@ public final class BundleWriter {
         w.sample(c);
         w.truth(c);
         w.reports(c);
+        w.jobSources(c);
         w.zip.finish();
       } finally {
         c.rollback();
@@ -182,33 +183,58 @@ public final class BundleWriter {
     query(
         c,
         "select cache_set, provider, query_hash, raw::text, fetched_at from search_response"
-            + " order by cache_set, provider, query_hash",
+            + " where source_file is null order by cache_set, provider, query_hash",
         rs ->
             file(
                 rs.getString(1) + "/search/" + rs.getString(2) + "/" + rs.getString(3) + ".json",
                 rs.getString(4),
                 rs.getTimestamp(5)));
-  }
-
-  /** sample.csv: the sample rows plus the truth labels that came from sample.csv itself. */
-  private void sample(Connection c) throws SQLException, IOException {
-    var lines = new LazyEntry("validation/sample.csv", Csv.line(SAMPLE_HEADER), false);
+    // phase2 aggregator searches keep their file number
     query(
         c,
-        "select s.ico, s.res_name, s.ares_name, s.ares_active, s.legal_form, s.natural_person,"
-            + " s.band, s.address, g.true_website, g.truth_status, g.evidence_url, g.notes from"
-            + " sample_company s left join ground_truth g on g.ico = s.ico and g.source_file ="
-            + " 'sample.csv' order by s.ico",
+        "select source_file, raw::text, fetched_at from search_response where cache_set = ?"
+            + " and source_file is not null order by source_file",
+        rs ->
+            file(
+                "phase2/aggregator-search/" + rs.getString(1) + ".json",
+                rs.getString(2),
+                rs.getTimestamp(3)),
+        DataFiles.PHASE2_SEARCH_SET);
+  }
+
+  /** sample.csv of every set: the sample rows plus the truth labels that came from that file. */
+  private void sample(Connection c) throws SQLException, IOException {
+    LazyEntry[] current = {null};
+    String[] currentSet = {null};
+    query(
+        c,
+        "select s.sample_set, s.ico, s.res_name, s.ares_name, s.ares_active, s.legal_form,"
+            + " s.natural_person, s.band, s.address, g.true_website, g.truth_status,"
+            + " g.evidence_url, g.notes from sample_company s left join ground_truth g on"
+            + " g.sample_set = s.sample_set and g.ico = s.ico and g.source_file = case when"
+            + " s.sample_set = 'original' then 'sample.csv' else s.sample_set || '/sample.csv'"
+            + " end order by s.sample_set, s.ico",
         rs -> {
-          var f = new ArrayList<String>();
-          for (int i = 1; i <= 12; i++) {
-            f.add(rs.getString(i) == null ? null : rs.getString(i));
+          String set = rs.getString(1);
+          if (!set.equals(currentSet[0])) {
+            if (current[0] != null) {
+              current[0].close();
+            }
+            currentSet[0] = set;
+            String dir = "original".equals(set) ? "validation/" : "validation/" + set + "/";
+            current[0] = new LazyEntry(dir + "sample.csv", Csv.line(SAMPLE_HEADER), false);
           }
-          f.set(3, bool(rs, 4));
-          f.set(5, bool(rs, 6));
-          lines.write(Csv.line(f));
+          var f = new ArrayList<String>();
+          for (int i = 2; i <= 13; i++) {
+            f.add(rs.getString(i));
+          }
+          f.set(3, bool(rs, 5));
+          f.set(5, bool(rs, 7));
+          current[0].write(Csv.line(f));
         });
-    lines.close();
+    if (current[0] != null) {
+      current[0].close();
+    }
   }
 
   private static String bool(ResultSet rs, int i) throws SQLException {
@@ -223,7 +249,8 @@ public final class BundleWriter {
     query(
         c,
         "select source_file, ico, name, address, true_website, truth_status, evidence_url, notes"
-            + " from ground_truth where source_file <> 'sample.csv' order by source_file, ico",
+            + " from ground_truth where source_file <> 'sample.csv' and"
+            + " source_file not like '%/sample.csv' order by source_file, ico",
         rs -> {
           String src = rs.getString(1);
           if (!src.equals(currentSource[0])) {
@@ -248,11 +275,37 @@ public final class BundleWriter {
     query(
         c,
         "select label, markdown, file_mtime from validation_report order by label",
-        rs ->
-            file(
-                "validation/report-" + rs.getString(1) + ".md",
-                rs.getString(2),
-                rs.getTimestamp(3)));
+        rs -> {
+          // label "fresh/chrome" is validation/fresh/report-chrome.md
+          String label = rs.getString(1);
+          int slash = label.lastIndexOf('/');
+          file(
+              "validation/"
+                  + label.substring(0, slash + 1)
+                  + "report-"
+                  + label.substring(slash + 1)
+                  + ".md",
+              rs.getString(2),
+              rs.getTimestamp(3));
+        });
+  }
+
+  private void jobSources(Connection c) throws SQLException, IOException {
+    var lines =
+        new LazyEntry("phase2/job-sources.csv", Csv.line(DataExporter.JOB_SOURCE_COLUMNS), false);
+    query(
+        c,
+        "select "
+            + String.join(", ", DataExporter.JOB_SOURCE_COLUMNS)
+            + " from job_source order by host",
+        rs -> {
+          var f = new ArrayList<String>();
+          for (int i = 1; i <= DataExporter.JOB_SOURCE_COLUMNS.size(); i++) {
+            f.add(rs.getString(i));
+          }
+          lines.write(Csv.line(f));
+        });
+    lines.close();
   }
 
   // ---------------------------------------------------------------- zip

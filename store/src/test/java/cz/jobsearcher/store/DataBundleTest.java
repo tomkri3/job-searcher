@@ -118,7 +118,7 @@ class DataBundleTest {
           "match-cache/results/a.txt",
           "match-cache/search/brave/x/y.json",
           "validation/./results.jsonl",
-          "validation/a/b/results.jsonl",
+          "validation/a/b/c/results.jsonl",
           "companies/companies.jsonl\0.png"
         }) {
       assertThat(DataBundle.isAllowedPath(bad)).as(bad).isFalse();

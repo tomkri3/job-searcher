@@ -20,7 +20,7 @@ public final class WebsiteMatcher {
   private static final Logger LOG = LoggerFactory.getLogger(WebsiteMatcher.class);
 
   /** Bump when matching logic changes; cached results with a lower version are recomputed. */
-  public static final int VERSION = 3;
+  public static final int VERSION = 4;
 
   private final PageFetcher fetcher;
   private final SearchProvider search; // nullable: search step skipped

@@ -563,7 +563,17 @@ class WebsiteMatcherTest {
   }
 
   @Test
-  void versionIsThree() {
-    assertThat(WebsiteMatcher.VERSION).isEqualTo(3);
+  void versionIsFour() {
+    assertThat(WebsiteMatcher.VERSION).isEqualTo(4);
+  }
+
+  @Test
+  void searchHitOnListingPlatformSubdomainIsNeverFetched() {
+    FakeWeb web =
+        new FakeWeb().page("https://abctrade.sluzby.cz/", home("IČ: 123 45 678 " + "x".repeat(50)));
+    FakeSearch s = new FakeSearch(new SearchHit("https://abctrade.sluzby.cz/", "ABC Trade"));
+    MatchResult r = matcher(web, s, MatcherConfig.defaults()).match(ABC);
+    assertThat(r.status()).isNotEqualTo(MatchStatus.CONFIRMED);
+    assertThat(r.website()).isNull();
   }
 }

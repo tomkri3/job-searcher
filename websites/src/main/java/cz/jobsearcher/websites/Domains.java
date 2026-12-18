@@ -16,6 +16,8 @@ public final class Domains {
   public static final Set<String> AGGREGATORS =
       Set.of(
           "firmy.cz",
+          "zdravotniregistr.cz",
+          "sluzby.cz",
           "kurzy.cz",
           "podnikatel.cz",
           "hlidacstatu.cz",

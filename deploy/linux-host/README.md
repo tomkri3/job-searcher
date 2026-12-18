@@ -31,9 +31,11 @@ Step 2 (Chromium for crawling) will need its own budget and a separate memory li
 ```
 mkdir -p ~/job-searcher/pgdata ~/job-searcher/backups && cd ~/job-searcher
 git clone https://github.com/tomkri3/job-searcher.git repo
-sudo chown 999:999 pgdata && sudo chmod 700 pgdata     # postgres in the container is uid 999
 cp repo/.env.example .env && chmod 600 .env
 ```
+No `chown` is needed for an empty `pgdata`: the postgres entrypoint takes ownership on first start.
+Only if it fails with a permission error, run `sudo chown 999:999 pgdata && sudo chmod 700 pgdata`
+(postgres in the container is uid 999).
 Edit `.env` (secrets: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`, at least 16
 characters, none reused; the five of them are the four database passwords and
 `JOBSEARCHER_API_TOKEN`). Changes against the defaults:
@@ -84,6 +86,8 @@ verifies: row counts against the files, and every search-cache file against `sea
 (equal JSON content). The client prints the counts and `verify OK`; on a mismatch it lists them
 and exits 1 (the server answers 422). Get the data back with
 `./gradlew :store:run --args="download --url http://<host>:28081 --out <empty dir>"`.
+Downloaded files hold the same data but are not byte-identical: the server re-serialises them
+(for example `results.jsonl` rows), so compare them parsed, not with a byte diff.
 
 The direct loader through an SSH tunnel to the db (`ExportMain --jdbc-url ...`, password in
 `JOBSEARCHER_DB_PASSWORD`) still works for debugging: `ssh -N -L 25433:127.0.0.1:25433

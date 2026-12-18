@@ -7,10 +7,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -25,8 +27,9 @@ final class DataFiles {
   /** One match run: a validation run (jsonl of lines with a result) or a cache results dir. */
   record Run(String label, String kind, Path source, Path runJson) {}
 
-  /** One search-cache file. */
-  record SearchFile(String cacheSet, String provider, String queryHash, Path path) {
+  /** One search-cache file; {@code sourceFile} is set for phase2 files only (e.g. "01"). */
+  record SearchFile(
+      String cacheSet, String provider, String queryHash, Path path, String sourceFile) {
     String key() {
       return cacheSet + "/" + provider + "/" + queryHash;
     }
@@ -74,12 +77,14 @@ final class DataFiles {
     }
     for (Path d : subdirs(val)) {
       if (Files.isRegularFile(d.resolve("results.jsonl"))) {
-        out.add(
-            new Run(
-                d.getFileName().toString(),
-                "validation",
-                d.resolve("results.jsonl"),
-                d.resolve("run.json")));
+        out.add(validationRun(d.getFileName().toString(), d));
+      } else {
+        // a sample set directory (validation/fresh/...): its runs are labelled "<set>/<run>"
+        for (Path r : subdirs(d)) {
+          if (Files.isRegularFile(r.resolve("results.jsonl"))) {
+            out.add(validationRun(d.getFileName() + "/" + r.getFileName(), r));
+          }
+        }
       }
     }
     for (Path d : subdirs(data)) {
@@ -89,6 +94,55 @@ final class DataFiles {
       }
     }
     return out;
+  }
+
+  private static Run validationRun(String label, Path dir) {
+    return new Run(label, "validation", dir.resolve("results.jsonl"), dir.resolve("run.json"));
+  }
+
+  /** The sample set of the first validation sample (validation/sample.csv). */
+  static final String ORIGINAL_SET = "original";
+
+  /**
+   * A validation sample set: the original one in validation/, others in validation/&lt;set&gt;/.
+   */
+  record SampleSet(String name, Path dir) {
+    /** Prefix of file names relative to validation/: "" or "&lt;set&gt;/". */
+    String prefix() {
+      return ORIGINAL_SET.equals(name) ? "" : name + "/";
+    }
+  }
+
+  /** The original set, then every validation/&lt;dir&gt; that holds a sample.csv. */
+  static List<SampleSet> sampleSets(Path data) {
+    Path val = data.resolve("validation");
+    var out = new ArrayList<SampleSet>();
+    out.add(new SampleSet(ORIGINAL_SET, val));
+    for (Path d : subdirs(val)) {
+      if (Files.isRegularFile(d.resolve("sample.csv"))
+          && !ORIGINAL_SET.equals(d.getFileName().toString())) {
+        out.add(new SampleSet(d.getFileName().toString(), d));
+      }
+    }
+    return out;
+  }
+
+  /** Report label (file name without "report-" and ".md", prefixed by the set) to file. */
+  static java.util.Map<String, Path> reportFiles(Path data) {
+    var out = new java.util.TreeMap<String, Path>();
+    for (SampleSet set : sampleSets(data)) {
+      for (Path f : list(set.dir(), "report-*.md")) {
+        String n = f.getFileName().toString();
+        out.put(set.prefix() + n.substring("report-".length(), n.length() - ".md".length()), f);
+      }
+    }
+    return out;
+  }
+
+  static final String PHASE2_SEARCH_SET = "phase2-aggregator-search";
+
+  static Path jobSourcesFile(Path data) {
+    return data.resolve("phase2").resolve("job-sources.csv");
   }
 
   /** Calls {@code sink} with the result node of every result in the run (and its envelope). */
@@ -131,11 +185,50 @@ final class DataFiles {
                   set.getFileName().toString(),
                   prov.getFileName().toString(),
                   n.substring(0, n.length() - ".json".length()),
-                  f));
+                  f,
+                  null));
         }
       }
     }
+    var seen = new java.util.HashSet<String>();
+    for (Path f : list(data.resolve("phase2").resolve("aggregator-search"), "*.json")) {
+      String n = f.getFileName().toString();
+      String query = str(MAPPER.readTree(readText(f)), "query");
+      var sf =
+          new SearchFile(
+              PHASE2_SEARCH_SET,
+              "brave",
+              queryHash(query),
+              f,
+              n.substring(0, n.length() - ".json".length()));
+      if (seen.add(sf.key())) {
+        out.add(sf);
+      }
+    }
     return out;
+  }
+
+  /**
+   * Same key as the matcher's cache file name: sha-256 of the normalised query (diacritics
+   * stripped, lower case, non-breaking spaces and whitespace runs collapsed to one space).
+   */
+  static String queryHash(String query) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(normaliseQuery(query).getBytes(StandardCharsets.UTF_8)));
+    } catch (java.security.NoSuchAlgorithmException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static String normaliseQuery(String q) {
+    if (q == null) {
+      return "";
+    }
+    String n = Normalizer.normalize(q.replace('\u00a0', ' '), Normalizer.Form.NFD);
+    return n.replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT).replaceAll("\\s+", " ").trim();
   }
 
   static String readText(Path p) {
@@ -145,6 +238,33 @@ final class DataFiles {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * JSON text that jsonb accepts: Postgres cannot store the escape for NUL (backslash-u0000) in a
+   * string, so each such escape (e.g. binary junk in a search snippet) becomes U+FFFD. Text without
+   * it is returned unchanged. The verifier compares files after the same step.
+   */
+  static String jsonbSafe(String json) {
+    if (!json.contains("\\u0000")) {
+      return json;
+    }
+    var sb = new StringBuilder(json.length());
+    int n = json.length();
+    for (int i = 0; i < n; i++) {
+      char c = json.charAt(i);
+      if (c == '\\' && i + 1 < n) {
+        if (json.startsWith("u0000", i + 1)) {
+          sb.append("\\ufffd");
+          i += 5;
+        } else {
+          sb.append(c).append(json.charAt(++i)); // any other escape, e.g. an escaped backslash
+        }
+      } else {
+        sb.append(c);
+      }
+    }
+    return sb.toString();
   }
 
   static Instant mtime(Path p) {

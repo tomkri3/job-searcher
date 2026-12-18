@@ -80,9 +80,9 @@ final class DataVerifier {
     expected.put("search_response", (long) searchFiles.size());
     expected.put("sample_company", sampleCount(data));
     expected.put("ground_truth", (long) DataExporter.truthRows(data).size());
-    expected.put(
-        "validation_report",
-        (long) DataFiles.list(data.resolve("validation"), "report-*.md").size());
+    expected.put("validation_report", (long) DataFiles.reportFiles(data).size());
+    var jobSources = DataExporter.jobSourceRows(data);
+    expected.put("job_source", (long) jobSources.size());
 
     var actual = new LinkedHashMap<String, Long>();
     try (Connection c = ds.getConnection()) {
@@ -120,6 +120,7 @@ final class DataVerifier {
                       DataFiles.SearchFile::key, DataFiles.SearchFile::path)),
           true,
           problems);
+      compareJobSources(c, jobSources, problems);
       var aresJson = new HashMap<String, Path>();
       aresFiles.forEach((k, p) -> {
         if (!aresMarkers.contains(k) || p.toString().endsWith(".json")) {
@@ -145,6 +146,37 @@ final class DataVerifier {
     return report;
   }
 
+  /** Every column of every catalogue row (blank is null), not only the row count. */
+  private static void compareJobSources(
+      Connection c, Map<String, Map<String, String>> files, List<String> problems)
+      throws SQLException {
+    var remaining = new HashSet<>(files.keySet());
+    try (Statement st = c.createStatement();
+        ResultSet rs =
+            st.executeQuery(
+                "select "
+                    + String.join(", ", DataExporter.JOB_SOURCE_COLUMNS)
+                    + " from job_source")) {
+      while (rs.next()) {
+        String host = rs.getString(1);
+        var row = files.get(host);
+        if (row == null) {
+          continue; // extra db rows are reported by the count check
+        }
+        remaining.remove(host);
+        for (int i = 2; i <= DataExporter.JOB_SOURCE_COLUMNS.size(); i++) {
+          String col = DataExporter.JOB_SOURCE_COLUMNS.get(i - 1);
+          if (!java.util.Objects.equals(rs.getString(i), DataFiles.blankToNull(row.get(col)))) {
+            problems.add("job_source " + host + ": column " + col + " differs from the file");
+          }
+        }
+      }
+    }
+    remaining.stream()
+        .sorted()
+        .forEach(h -> problems.add("job_source " + h + ": row of the file not in db"));
+  }
+
   private static long lastCandidateCount(DataFiles.Run run) {
     var last = new LinkedHashMap<String, Integer>();
     DataFiles.forEachResult(
@@ -161,11 +193,14 @@ final class DataVerifier {
   }
 
   private static long sampleCount(Path data) {
-    Path f = data.resolve("validation").resolve("sample.csv");
-    if (!Files.isRegularFile(f)) {
-      return 0;
+    long n = 0;
+    for (var set : DataFiles.sampleSets(data)) {
+      Path f = set.dir().resolve("sample.csv");
+      if (Files.isRegularFile(f)) {
+        n += Csv.read(f).stream().map(r -> r.get("ico")).distinct().count();
+      }
     }
-    return Csv.read(f).stream().map(r -> r.get("ico")).distinct().count();
+    return n;
   }
 
   private static String stem(Path p) {
@@ -204,7 +239,7 @@ final class DataVerifier {
           }
           remaining.remove(key);
           JsonNode dbJson = DataFiles.MAPPER.readTree(rs.getString(2));
-          JsonNode fileJson = DataFiles.MAPPER.readTree(DataFiles.readText(f));
+          JsonNode fileJson = DataFiles.MAPPER.readTree(DataFiles.jsonbSafe(DataFiles.readText(f)));
           if (!dbJson.equals(fileJson)) {
             problems.add(table + " " + key + ": JSON content differs from " + f);
           } else if (compareSha && !DataFiles.sha256(f).equals(rs.getString(3))) {

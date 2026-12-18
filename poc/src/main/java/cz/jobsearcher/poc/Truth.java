@@ -11,6 +11,17 @@ import java.util.Optional;
 /** Hand-found ground truth for one company. */
 public record Truth(String ico, Status status, String website, String evidenceUrl, String notes) {
 
+  /** All truth sites: {@code website} may hold several, separated by "|". */
+  public List<String> websites() {
+    if (website == null) {
+      return List.of();
+    }
+    return java.util.Arrays.stream(website.split("[|]"))
+        .map(String::strip)
+        .filter(s -> !s.isEmpty())
+        .toList();
+  }
+
   public enum Status {
     FOUND,
     NONE,
