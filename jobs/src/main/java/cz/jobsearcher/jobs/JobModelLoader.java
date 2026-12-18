@@ -1,7 +1,10 @@
 package cz.jobsearcher.jobs;
 
+import cz.jobsearcher.boards.BoardAd;
+import cz.jobsearcher.boards.BoardReadResult;
 import cz.jobsearcher.companies.Company;
 import cz.jobsearcher.companies.CompanyListFile;
+import cz.jobsearcher.jobs.boards.Localities;
 import cz.jobsearcher.store.DataExporter;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -34,7 +37,7 @@ import org.slf4j.LoggerFactory;
  */
 public final class JobModelLoader {
   private static final Logger LOG = LoggerFactory.getLogger(JobModelLoader.class);
-  private static final String SOURCE = "mpsv";
+  private static final String MPSV = "mpsv";
   private static final int CHUNK = 1000;
   private static final int SCORER_VERSION = RuleScorer.VERSION;
   private static final Pattern ICO = Pattern.compile("[0-9]{8}");
@@ -43,8 +46,10 @@ public final class JobModelLoader {
   private final JobAdMapper mapper;
   private final Area area;
   private final JobScorer scorer;
+  private final LanguageMatch language;
   private Scope scope = Scope.ALL;
   private EmployerResolver resolver;
+  private boolean scoreAfterLoad = true;
 
   /** Which ads of the file are stored. */
   public enum Scope {
@@ -61,6 +66,7 @@ public final class JobModelLoader {
   public JobModelLoader(DataSource ds, Area area, LanguageMatch language, ScoringConfig scoring) {
     this.ds = ds;
     this.area = area;
+    this.language = language;
     this.mapper = new JobAdMapper(area, language);
     this.scorer = new JobScorer(scoring, language);
   }
@@ -69,6 +75,24 @@ public final class JobModelLoader {
   public JobModelLoader scope(Scope scope) {
     this.scope = scope;
     return this;
+  }
+
+  /**
+   * Whether {@link #loadInto} runs the scorer at its end (default true). The nightly import sets it
+   * to false and calls {@link #scoreOpenJobs()} once after all sources.
+   */
+  public JobModelLoader scoreAfterLoad(boolean score) {
+    this.scoreAfterLoad = score;
+    return this;
+  }
+
+  /** Scores every open job (see {@link JobScorer}) and commits. */
+  public void scoreOpenJobs() throws SQLException {
+    try (Connection c = ds.getConnection()) {
+      c.setAutoCommit(false);
+      scorer.scoreOpenJobs(c);
+      c.commit();
+    }
   }
 
   /** How unknown employers are resolved; default none (the ad is rejected by the foreign key). */
@@ -190,20 +214,22 @@ public final class JobModelLoader {
               chunk.add(row);
               if (chunk.size() >= CHUNK) {
                 try {
-                  flush(c, chunk, stats);
+                  flush(c, chunk, stats, MPSV);
                 } catch (SQLException e) {
                   throw new IllegalStateException(e);
                 }
                 chunk.clear();
               }
             });
-        flush(c, chunk, stats);
+        flush(c, chunk, stats, MPSV);
         if (stats.adsSeen == 0) {
           // an empty or wrong file must not close every ad
           throw new IllegalStateException("the file holds no ads (polozky is empty or missing)");
         }
         closeMissing(c, stats);
-        scorer.scoreOpenJobs(c);
+        if (scoreAfterLoad) {
+          scorer.scoreOpenJobs(c);
+        }
         c.commit();
         finishRun(c, stats, "ok", null);
         ok = true;
@@ -218,9 +244,120 @@ public final class JobModelLoader {
     return stats;
   }
 
+  // ---------------------------------------------------------------- boards
+
+  /**
+   * Loads the result of one board run into the crawl run {@code runId} (opened by the caller, who
+   * also finishes it and runs the scorer). Ads are inserted or updated, every seen id gets its
+   * last-seen tracking, gone ids are closed at once. When the sweep is complete, open ads of the
+   * source missing from this run and from the previous complete run are closed (an ad survives one
+   * missed sweep). An empty seen set never counts as a complete sweep. Finally jobs are opened and
+   * closed as after an MPSV load.
+   */
+  public LoadStats loadBoard(String sourceCode, BoardReadResult result, long runId)
+      throws SQLException {
+    var stats = new LoadStats();
+    stats.runId = runId;
+    this.runId = runId;
+    var boardMapper = new BoardAdMapper(new Localities(area), language, EmployerNames.load(ds));
+    List<JobAdRow> rows = new ArrayList<>();
+    for (BoardAd ad : result.ads()) {
+      try {
+        rows.add(boardMapper.map(ad));
+      } catch (MappingException e) {
+        stats.reject("mapping: " + e.field(), ad.sourceAdId());
+      }
+    }
+    stats.adsSeen = Math.max(result.seenIds().size(), rows.size());
+    if (resolver != null) {
+      try {
+        resolver.resolve(unknownBoardEmployers(rows), stats);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("interrupted while resolving employers", e);
+      }
+    }
+    try (Connection c = ds.getConnection()) {
+      c.setAutoCommit(false);
+      for (int i = 0; i < rows.size(); i += CHUNK) {
+        flush(
+            c,
+            new ArrayList<>(rows.subList(i, Math.min(rows.size(), i + CHUNK))),
+            stats,
+            sourceCode);
+      }
+      try (PreparedStatement ps =
+          c.prepareStatement(
+              "update job_ad set last_seen_at = now(), last_seen_run = ?, closed_at = null"
+                  + " where source_code = ? and source_ad_id = any(?)")) {
+        ps.setLong(1, runId);
+        ps.setString(2, sourceCode);
+        ps.setArray(3, c.createArrayOf("text", result.seenIds().toArray()));
+        ps.executeUpdate();
+      }
+      try (PreparedStatement ps =
+          c.prepareStatement(
+              "update job_ad set closed_at = now() where source_code = ? and closed_at is null"
+                  + " and source_ad_id = any(?)")) {
+        ps.setString(1, sourceCode);
+        ps.setArray(2, c.createArrayOf("text", result.goneIds().toArray()));
+        stats.adsClosed += ps.executeUpdate();
+      }
+      if (result.completeSweep() && !result.seenIds().isEmpty()) {
+        Long previous = null;
+        try (PreparedStatement ps =
+            c.prepareStatement(
+                "select max(id) from crawl_run where source_code = ? and complete"
+                    + " and status = 'ok' and id < ?")) {
+          ps.setString(1, sourceCode);
+          ps.setLong(2, runId);
+          try (ResultSet rs = ps.executeQuery()) {
+            if (rs.next() && rs.getObject(1) != null) {
+              previous = rs.getLong(1);
+            }
+          }
+        }
+        if (previous != null) {
+          try (PreparedStatement ps =
+              c.prepareStatement(
+                  "update job_ad set closed_at = now() where source_code = ? and closed_at is null"
+                      + " and last_seen_run < ?")) {
+            ps.setString(1, sourceCode);
+            ps.setLong(2, previous);
+            stats.adsClosed += ps.executeUpdate();
+          }
+        }
+      }
+      updateJobStatus(c);
+      c.commit();
+    }
+    return stats;
+  }
+
+  /** IČO to name of the ads' employers that have no company row. */
+  private Map<String, String> unknownBoardEmployers(List<JobAdRow> rows) throws SQLException {
+    Map<String, String> named = new TreeMap<>();
+    for (JobAdRow r : rows) {
+      if (r.employerIco() != null) {
+        named.putIfAbsent(r.employerIco(), r.employerName());
+      }
+    }
+    try (Connection c = ds.getConnection();
+        PreparedStatement ps = c.prepareStatement("select ico from company where ico = any(?)")) {
+      ps.setArray(1, c.createArrayOf("text", named.keySet().toArray()));
+      try (ResultSet rs = ps.executeQuery()) {
+        while (rs.next()) {
+          named.remove(rs.getString(1).strip());
+        }
+      }
+    }
+    return named;
+  }
+
   // ---------------------------------------------------------------- chunk
 
-  private void flush(Connection c, List<JobAdRow> chunk, LoadStats stats) throws SQLException {
+  private void flush(Connection c, List<JobAdRow> chunk, LoadStats stats, String source)
+      throws SQLException {
     if (chunk.isEmpty()) {
       return;
     }
@@ -244,7 +381,7 @@ public final class JobModelLoader {
       }
     }
     try {
-      int[] counts = processChunk(c, rows);
+      int[] counts = processChunk(c, rows, source);
       c.commit();
       stats.adsNew += counts[0];
       stats.adsChanged += counts[1];
@@ -254,7 +391,7 @@ public final class JobModelLoader {
       LOG.info("chunk rejected ({}); retrying row by row", constraintOf(batchFailure));
       for (JobAdRow r : rows) {
         try {
-          int[] counts = processChunk(c, List.of(r));
+          int[] counts = processChunk(c, List.of(r), source);
           c.commit();
           stats.adsNew += counts[0];
           stats.adsChanged += counts[1];
@@ -283,13 +420,13 @@ public final class JobModelLoader {
   }
 
   /** Returns {new, changed, unchanged}. Everything in one transaction (caller commits). */
-  private int[] processChunk(Connection c, List<JobAdRow> rows) throws SQLException {
+  private int[] processChunk(Connection c, List<JobAdRow> rows, String source) throws SQLException {
     Map<String, String> existing = new HashMap<>();
     try (PreparedStatement ps =
         c.prepareStatement(
             "select source_ad_id, content_hash from job_ad"
                 + " where source_code = ? and source_ad_id = any(?)")) {
-      ps.setString(1, SOURCE);
+      ps.setString(1, source);
       ps.setArray(2, c.createArrayOf("text", rows.stream().map(JobAdRow::sourceAdId).toArray()));
       try (ResultSet rs = ps.executeQuery()) {
         while (rs.next()) {
@@ -320,19 +457,20 @@ public final class JobModelLoader {
               "update job_ad set last_seen_at = now(), last_seen_run = ?, closed_at = null"
                   + " where source_code = ? and source_ad_id = any(?)")) {
         ps.setLong(1, run);
-        ps.setString(2, SOURCE);
+        ps.setString(2, source);
         ps.setArray(
             3, c.createArrayOf("text", unchanged.stream().map(JobAdRow::sourceAdId).toArray()));
         ps.executeUpdate();
       }
     }
     if (!write.isEmpty()) {
-      writeAds(c, write, run, existing.keySet());
+      writeAds(c, write, run, existing.keySet(), source);
     }
     return new int[] {added, changed, unchanged.size()};
   }
 
-  private void writeAds(Connection c, List<JobAdRow> write, long run, Set<String> existingIds)
+  private void writeAds(
+      Connection c, List<JobAdRow> write, long run, Set<String> existingIds, String source)
       throws SQLException {
     // jobs (deduplicated by merge key)
     var jobs = new LinkedHashMap<String, JobAdRow>();
@@ -380,7 +518,7 @@ public final class JobModelLoader {
     try (PreparedStatement ps = c.prepareStatement(sql)) {
       for (JobAdRow r : write) {
         int i = 1;
-        ps.setString(i++, SOURCE);
+        ps.setString(i++, source);
         ps.setString(i++, r.sourceAdId());
         ps.setLong(i++, jobIds.get(r.mergeKey()));
         ps.setString(i++, r.url());
@@ -419,8 +557,9 @@ public final class JobModelLoader {
     Map<String, Long> adIds =
         idMap(
             c,
-            "select source_ad_id, id from job_ad where source_code = 'mpsv'"
-                + " and source_ad_id = any(?)",
+            "select source_ad_id, id from job_ad where source_code = '"
+                + source
+                + "' and source_ad_id = any(?)",
             write.stream().map(JobAdRow::sourceAdId).toList());
 
     // workplaces: replaced wholesale for written ads
@@ -637,7 +776,7 @@ public final class JobModelLoader {
         c.prepareStatement(
             "insert into crawl_run (source_code, source_last_modified) values (?, ?)"
                 + " returning id")) {
-      ps.setString(1, SOURCE);
+      ps.setString(1, MPSV);
       ps.setTimestamp(2, lastModified == null ? null : Timestamp.from(lastModified));
       try (ResultSet rs = ps.executeQuery()) {
         rs.next();
@@ -654,10 +793,16 @@ public final class JobModelLoader {
         c.prepareStatement(
             "update job_ad set closed_at = now() where source_code = ? and closed_at is null"
                 + " and last_seen_run <> ?")) {
-      ps.setString(1, SOURCE);
+      ps.setString(1, MPSV);
       ps.setLong(2, runId);
       stats.adsClosed = ps.executeUpdate();
     }
+    updateJobStatus(c);
+    c.commit();
+  }
+
+  /** Jobs with an ad seen in this run are open and seen now; jobs without an open ad are closed. */
+  private void updateJobStatus(Connection c) throws SQLException {
     try (Statement st = c.createStatement()) {
       st.executeUpdate(
           "update job set last_seen_at = now(), status = 'open', closed_at = null where id in"
@@ -669,7 +814,6 @@ public final class JobModelLoader {
               + " and not exists (select 1 from job_ad a where a.job_id = job.id"
               + " and a.closed_at is null)");
     }
-    c.commit();
   }
 
   private void finishRun(Connection c, LoadStats stats, String status, String error)

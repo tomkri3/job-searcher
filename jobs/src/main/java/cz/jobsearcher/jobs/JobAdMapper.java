@@ -197,7 +197,7 @@ public final class JobAdMapper {
     }
   }
 
-  private static void scrubStrings(JsonNode n) {
+  static void scrubStrings(JsonNode n) {
     if (n instanceof ObjectNode o) {
       for (String name : List.copyOf(o.propertyNames())) {
         JsonNode v = o.get(name);

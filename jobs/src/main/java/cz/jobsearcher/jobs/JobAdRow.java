@@ -53,13 +53,21 @@ public record JobAdRow(
         .orElse(null);
   }
 
-  /** employer_ico|title_norm|municipality_code, with "" for missing parts. */
+  /**
+   * The key that merges the ads of one position. With an IČO: {@code ico|title_norm|municipality}.
+   * Without one: {@code n:<normalised employer name>|title_norm|municipality}, so that different
+   * employers' jobs with the same title stay apart; with no employer name either, the ad id keeps
+   * the key unique to the ad. "" stands for a missing municipality.
+   */
   public String mergeKey() {
-    String muni = jobMunicipalityCode();
-    return (employerIco == null ? "" : employerIco)
-        + "|"
-        + titleNorm
-        + "|"
-        + (muni == null ? "" : muni);
+    String muni = jobMunicipalityCode() == null ? "" : jobMunicipalityCode();
+    if (employerIco != null) {
+      return employerIco + "|" + titleNorm + "|" + muni;
+    }
+    String name = EmployerNames.normalise(employerName);
+    if (name.isEmpty()) {
+      return "x:" + sourceAdId + "|" + titleNorm + "|" + muni;
+    }
+    return "n:" + name + "|" + titleNorm + "|" + muni;
   }
 }

@@ -82,8 +82,11 @@
 
   <section class="card">
     <h2>O firmě</h2>
-    <a class="maplink" th:href="${d.companyUrl}">Všechny nabídky firmy ›</a>
+    <a class="maplink" th:if="${d.job.employerIco != null}" th:href="${d.companyUrl}">Všechny nabídky firmy ›</a>
     <p><span th:text="${d.companyName}">Firma</span><span th:if="${d.companySeat != null}"> · sídlo: <span th:text="${d.companySeat}">Město</span></span></p>
+    <p th:if="${!d.otherSources.isEmpty()}">Stejná nabídka je i na:
+      <span th:each="l, st : ${d.otherSources}"><a th:href="${l.url}" th:text="${l.text}" target="_blank" rel="noopener noreferrer">Zdroj</a><span th:if="${!st.last}">, </span></span>
+    </p>
     <p th:if="${!d.otherJobs.isEmpty()}">Další volná místa:
       <span th:each="l, st : ${d.otherJobs}"><a th:href="${l.url}" th:text="${l.text}">Pozice</a><span th:if="${!st.last}">, </span></span>
     </p>

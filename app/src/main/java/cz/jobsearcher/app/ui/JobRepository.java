@@ -116,16 +116,21 @@ class JobRepository {
       java.math.BigDecimal hoursPerWeek,
       Integer places,
       boolean mentionsLanguage,
-      String description) {}
+      String description,
+      String sourceCode,
+      String sourceName,
+      String url) {}
 
   /** Open listings of a job, newest first. */
   List<Listing> openListings(long jobId) {
     return jdbc.sql(
-            "select id, source_ad_id, posted_at, education_min, start_date, wage_from, wage_to,"
-                + " wage_unit, employment_types, shift, hours_per_week, places_count,"
-                + " coalesce(mentions_language, false) as ml, description from job_ad"
-                + " where job_id = ? and closed_at is null"
-                + " order by posted_at desc nulls last, id desc")
+            "select a.id, a.source_ad_id, a.posted_at, a.education_min, a.start_date, a.wage_from,"
+                + " a.wage_to, a.wage_unit, a.employment_types, a.shift, a.hours_per_week,"
+                + " a.places_count, coalesce(a.mentions_language, false) as ml, a.description,"
+                + " a.source_code, s.name as source_name, a.url from job_ad a"
+                + " join source s on s.code = a.source_code"
+                + " where a.job_id = ? and a.closed_at is null"
+                + " order by a.posted_at desc nulls last, a.id desc")
         .param(jobId)
         .query((rs, n) ->
             new Listing(
@@ -142,7 +147,10 @@ class JobRepository {
                 rs.getBigDecimal("hours_per_week"),
                 (Integer) rs.getObject("places_count"),
                 rs.getBoolean("ml"),
-                rs.getString("description")))
+                rs.getString("description"),
+                rs.getString("source_code"),
+                rs.getString("source_name"),
+                rs.getString("url")))
         .list();
   }
 

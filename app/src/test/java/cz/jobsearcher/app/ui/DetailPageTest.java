@@ -204,4 +204,25 @@ class DetailPageTest extends UiTestBase {
                 .getStatus())
         .isEqualTo(404);
   }
+
+  @Test
+  void aBoardAdLinksToItsOwnUrl_withoutAnEmployerLinkForANullIco_andListsTheOtherSources()
+      throws Exception {
+    long job = seed.job(Seed.ad().title("Skladník").tier(2).sourceId("7001").posted("2026-12-10"));
+    jdbc.update("update job set employer_ico = null where id = ?", job);
+    jdbc.update(
+        "update job_ad set source_code = 'jenprace', url = 'https://jobs.example.test/ad/7001',"
+            + " employer_ico = null, employer_name = 'Nobody Ltd' where job_id = ?",
+        job);
+    seed.ad(job, Seed.ad().title("Skladník").sourceId("8001").posted("2026-12-01"));
+    String html = page(job);
+    assertThat(html)
+        .contains("href=\"https://jobs.example.test/ad/7001\"")
+        .contains("Otevře inzerát na jenprace.cz, kde je i kontakt na firmu.")
+        .contains("Stejná nabídka je i na:")
+        .contains("Úřad práce")
+        .doesNotContain("Všechny nabídky firmy")
+        .doesNotContain("spíš technická")
+        .doesNotContain("spíš manuální");
+  }
 }
