@@ -44,7 +44,12 @@ LAN or VPN address (`BIND_ADDRESS`) or use an SSH tunnel, never a public interfa
 The bundle holds only the files the exporter reads: `companies/companies.jsonl`,
 `ares-cache/*.{json,404}`, `validation/{results.jsonl,run.json,sample.csv,truth-*.csv,report-*.md}`,
 `validation/<label>/{results.jsonl,run.json}`, `match-cache*/results/*.json` and
-`match-cache*/search/<provider>/*.json`. Anything else, absolute paths, `..` and duplicates are
+`match-cache*/search/<provider>/*.json`. Further validation samples live in `validation/<set>/`
+(`sample.csv`, `truth-*.csv`, `report-*.md`, runs in `validation/<set>/<run>/`; they are stored with
+`sample_set = <set>` and run/report labels `<set>/<run>`, apart from the original sample), the
+phase 2 files in `phase2/aggregator-search/<n>.json` (raw search responses, stored in
+`search_response` under cache set `phase2-aggregator-search`) and the job-source catalogue
+`phase2/job-sources.csv` (table `job_source`, all text columns). Anything else, absolute paths, `..` and duplicates are
 refused. Limits: 100 000 files, 256 MB per file and 512 MB in total uncompressed, 256 MB request
 (`jobsearcher.upload.*` in `app/src/main/resources/application.yml`); one upload at a time; the
 bundle is extracted to a temp dir that is deleted afterwards.

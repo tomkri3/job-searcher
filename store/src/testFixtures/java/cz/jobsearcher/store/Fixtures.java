@@ -110,4 +110,106 @@ public final class Fixtures {
     write(data, "validation/sample-for-labelling.csv", "ico\n1\n");
     write(data, "match-cache/notes.txt", "x");
   }
+
+  /** Header of the job-source catalogue. */
+  public static final String JOB_SOURCES_HEADER =
+      "host,type,found_via,region_page_url,region_ad_count,robots_allows_listing,terms_url,"
+          + "terms_verdict,terms_quote,machine_access,shows_employer_name,shows_ico,"
+          + "original_or_aggregator,active,notes\n";
+
+  /**
+   * The second validation sample ("fresh"), its two runs and reports, the second search cache
+   * (match-cache-chrome), two phase2 aggregator searches and the job-source catalogue, plus decoys
+   * of these areas that a bundle must not carry. Invented data only. Call after {@link
+   * #write(Path)}.
+   */
+  public static void writeExtra(Path data) throws IOException {
+    String sampleHeader =
+        "ico,res_name,ares_name,ares_active,legal_form,natural_person,band,address,true_website,"
+            + "truth_status,truth_evidence_url,truth_notes\n";
+    // 00000001 is in the original sample too: the sets must not collide
+    write(
+        data,
+        "validation/fresh/sample.csv",
+        sampleHeader
+            + "00000001,Acme,Acme,true,SRO,false,20 - 24,Street 1,,,,\n"
+            + "00012345,\"Zorbex Machines s.r.o.\",Zorbex Machines,true,SRO,false,50 - 99,"
+            + "Zorbex Road 7,https://zorbex.example.cz,found,https://zorbex.example.cz/c,"
+            + "labelled in the sample file\n"
+            + "00067890,Quuxel,Quuxel,true,SRO,false,10 - 19,Quux Lane 3,,,,\n");
+    String h = "ico,name,address,true_website,truth_status,truth_evidence_url,truth_notes\n";
+    write(
+        data,
+        "validation/fresh/truth-part1.csv",
+        h
+            + "00000001,Acme,Street 1,https://acme.example | https://acme-shop.example.cz,found,"
+            + "https://acme.example/c,two sites\n");
+    write(
+        data,
+        "validation/fresh/truth-part2.csv",
+        h + "00067890,Quuxel,Quux Lane 3,,none,,no website\n");
+    String line =
+        "{\"result\":{\"ico\":\"%s\",\"name\":\"%s\",\"website\":null,\"status\":\"%s\","
+            + "\"method\":\"NONE\",\"candidates\":[{\"domain\":\"zorbex.example.cz\","
+            + "\"source\":\"DOMAIN_GUESS\",\"outcome\":\"DNS_FAIL\"}],\"httpFetches\":1,"
+            + "\"searches\":0,\"searchCacheHits\":0,\"fallbackTldsTried\":false,"
+            + "\"matcherVersion\":4},\"elapsedMs\":3}\n";
+    write(
+        data,
+        "validation/fresh/chrome/results.jsonl",
+        line.formatted("00012345", "Zorbex", "NOT_FOUND")
+            + line.formatted("00067890", "Quuxel", "NOT_FOUND"));
+    write(data, "validation/fresh/chrome/run.json", "{\"companies\":2}");
+    write(data, "validation/fresh/chrome/results.csv", "ico\n00012345\n");
+    write(
+        data,
+        "validation/fresh/v4-free/results.jsonl",
+        line.formatted("00012345", "Zorbex", "UNVERIFIED"));
+    write(data, "validation/fresh/v4-free/run.json", "{\"companies\":1}");
+    write(data, "validation/fresh/report-chrome.md", "# Fresh chrome report\n");
+    write(data, "validation/fresh/report-v4-free.md", "# Fresh free report\n");
+    // a run label of the original sample with the same name as a fresh one must stay separate
+    write(
+        data,
+        "validation/v4-free/results.jsonl",
+        line.formatted("00012345", "Zorbex", "CONFIRMED"));
+    write(data, "validation/report-v4-free.md", "# Original free report\n");
+    write(data, "validation/fresh/labeller-original-part1.csv", "ico\n1\n");
+    write(data, "validation/fresh/sample-for-labelling.csv", "ico\n1\n");
+
+    write(
+        data,
+        "match-cache-chrome/search/seznam-chrome/dddd.json",
+        "{\"provider\":\"seznam-chrome\",\"query\":\"zorbex machines 00012345\","
+            + "\"hits\":[{\"url\":\"https://zorbex.example.cz\",\"title\":\"Zorbex\"},"
+            + "{\"url\":\"https://x.example.cz\",\"title\":\"X\"}]}");
+    write(
+        data,
+        "match-cache-chrome/results/00012345.json",
+        "{\"ico\":\"00012345\",\"name\":\"Zorbex\",\"status\":\"UNVERIFIED\","
+            + "\"candidates\":[]}");
+
+    // the query has a non-breaking space, a double space and diacritics: the cache key folds them
+    write(
+        data,
+        "phase2/aggregator-search/01.json",
+        "{\"query\":\"Zorbex  nab\u00eddky\u00a0pr\u00e1ce\",\"response\":{\"type\":\"search\","
+            + "\"web\":{\"results\":[{\"url\":\"https://jobs.example.cz\",\"title\":\"Jobs\"},"
+            + "{\"url\":\"https://work.example.cz\",\"title\":\"Work\"}]}}}");
+    write(
+        data,
+        "phase2/aggregator-search/02.json",
+        "{\"query\":\"zorbex vacancies\",\"response\":{\"type\":\"search\",\"web\":{\"results\":[{\"extra_snippets\":[\"bin\\u0000ary\\\\u0000\"]}]}}}");
+    write(data, "phase2/aggregator-search/notes.txt", "not a search");
+    write(data, "phase2/job-sources.md", "# decoy\n");
+    write(
+        data,
+        "phase2/job-sources.csv",
+        "\ufeff"
+            + JOB_SOURCES_HEADER
+            + "jobs.example.cz,job_board,known,https://jobs.example.cz/r,"
+            + "\"1923 Zorbex Town (3675 region)\",yes,https://jobs.example.cz/terms,allowed,"
+            + "\"quote, with comma\",html,yes,no,aggregator,yes,\"two\nlines\"\n"
+            + "work.example.cz,aggregator,,,,,,,,,,,,,\n");
+  }
 }

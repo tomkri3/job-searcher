@@ -197,4 +197,29 @@ class EvaluatorTest {
     assertThat(md).contains("1/2 (50.0%)").contains("3/4 (75.0%)");
     assertThat(md).contains("Results by method, source and evidence type");
   }
+
+  @Test
+  void truthWithSeveralSites() {
+    var two = truth("1", Truth.Status.FOUND, "https://first-site.cz/ | https://www.second-site.sk");
+    assertThat(two.websites())
+        .containsExactly("https://first-site.cz/", "https://www.second-site.sk");
+    // matched by the second site
+    assertThat(Evaluator.classify(found("1", "https://second-site.sk", MatchStatus.CONFIRMED), two))
+        .isEqualTo(Outcome.CORRECT);
+    // matched by the first site
+    assertThat(
+            Evaluator.classify(found("1", "https://www.first-site.cz", MatchStatus.CONFIRMED), two))
+        .isEqualTo(Outcome.CORRECT);
+    // unrelated result is wrong
+    assertThat(Evaluator.classify(found("1", "https://other.cz", MatchStatus.CONFIRMED), two))
+        .isEqualTo(Outcome.WRONG);
+    // single site unchanged, blank entries dropped
+    var one = truth("2", Truth.Status.FOUND, "https://only.cz/");
+    assertThat(one.websites()).containsExactly("https://only.cz/");
+    assertThat(Evaluator.classify(found("2", "https://only.cz", MatchStatus.UNVERIFIED), one))
+        .isEqualTo(Outcome.CORRECT);
+    assertThat(truth("3", Truth.Status.NONE, "").websites()).isEmpty();
+    assertThat(truth("4", Truth.Status.FOUND, "a.cz | | b.cz |").websites())
+        .containsExactly("a.cz", "b.cz");
+  }
 }

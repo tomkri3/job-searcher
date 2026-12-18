@@ -191,7 +191,7 @@ public final class Report {
                 c.outcome().name().toLowerCase(Locale.ROOT),
                 c.status() + (c.row().searchSkippedBudget() ? " (search skipped, budget)" : ""),
                 cell(c.row().result().website()),
-                cell(c.truth().website()),
+                cell(String.join(" ; ", c.truth().websites())),
                 cell(c.truth().notes())));
       }
     }

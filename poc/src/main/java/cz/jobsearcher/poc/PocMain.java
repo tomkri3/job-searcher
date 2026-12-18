@@ -53,6 +53,8 @@ public final class PocMain {
         case "sample" -> sample(cfg, rest.contains("--force"));
         case "match" -> match(cfg, rest);
         case "evaluate" -> evaluate(cfg, rest);
+        case "sample-fresh" -> sampleFresh(cfg, rest);
+        case "queue" -> queue(cfg, rest);
         case "project" -> project(cfg, rest);
         default -> {
           System.err.println("Unknown command: " + command);
@@ -68,6 +70,14 @@ public final class PocMain {
   /** Live search queries allowed: 0 unless {@code --live-search-budget N} is given. */
   static int liveSearchBudget(List<String> opts) {
     return option(opts, "--live-search-budget").map(Integer::parseInt).orElse(0);
+  }
+
+  /** A search-hits file replaces live search, so a live budget makes no sense with it. */
+  static void checkSearchOptions(List<String> opts) {
+    if (opts.contains("--search-hits") && opts.contains("--live-search-budget")) {
+      throw new IllegalStateException(
+          "--search-hits (file-backed, no live calls) cannot be combined with --live-search-budget");
+    }
   }
 
   static Optional<String> option(List<String> opts, String name) {
@@ -131,6 +141,7 @@ public final class PocMain {
   }
 
   static void match(PocConfig cfg, List<String> opts) throws Exception {
+    checkSearchOptions(opts);
     boolean all = opts.contains("--all");
     int li = opts.indexOf("--limit");
     int limit =
@@ -143,13 +154,20 @@ public final class PocMain {
         CompanyListFile.read(cfg.companiesFile()).stream()
             .collect(Collectors.toMap(Company::ico, Function.identity(), (x, y) -> x));
     List<CompanyRef> refs = new ArrayList<>();
-    if (all) {
+    Optional<String> queueFile = option(opts, "--queue");
+    if (queueFile.isPresent()) {
+      for (SearchQueue.Entry e : SearchQueue.read(Path.of(queueFile.get()))) {
+        Company c = companies.get(e.ico());
+        refs.add(c != null ? CompanyRefs.of(c, e.name()) : new CompanyRef(e.ico(), e.name()));
+      }
+    } else if (all) {
       companies.values().forEach(c -> refs.add(CompanyRefs.of(c, c.name())));
     } else {
-      if (!Files.isRegularFile(cfg.sampleFile())) {
-        throw new IllegalStateException("No sample; run the 'sample' command first");
+      Path sampleFile = option(opts, "--sample-file").map(Path::of).orElse(cfg.sampleFile());
+      if (!Files.isRegularFile(sampleFile)) {
+        throw new IllegalStateException("No sample " + sampleFile + "; run 'sample' first");
       }
-      for (SampleRow r : SampleService.read(cfg.sampleFile())) {
+      for (SampleRow r : SampleService.read(sampleFile)) {
         Company c = companies.get(r.ico());
         refs.add(
             c != null ? CompanyRefs.of(c, r.matchName()) : new CompanyRef(r.ico(), r.matchName()));
@@ -162,8 +180,23 @@ public final class PocMain {
     Optional<String> key = PocConfig.resolveApiKey(System.getenv(), Path.of(".env"));
     Path outDir = option(opts, "--out").map(Path::of).orElse(cfg.validationDir());
     BudgetedSearchProvider search = null;
+    Optional<String> searchHits = option(opts, "--search-hits");
     if (noSearch) {
       System.out.println("Search: OFF (--no-search): no live queries and no search cache reads");
+    } else if (searchHits.isPresent()) {
+      var provider =
+          new FileSearchProvider(
+              Path.of(searchHits.get()),
+              option(opts, "--search-provider-name").orElse(FileSearchProvider.DEFAULT_NAME));
+      search = new BudgetedSearchProvider(provider, Integer.MAX_VALUE);
+      System.out.println(
+          "Search: FILE-BACKED ("
+              + provider.name()
+              + ") from "
+              + searchHits.get()
+              + ", "
+              + provider.size()
+              + " companies in file; NO live calls, no budget limit");
     } else if (key.isPresent()) {
       search =
           new BudgetedSearchProvider(
@@ -178,7 +211,7 @@ public final class PocMain {
       System.out.println(
           "Search: NO BRAVE_API_KEY in environment or .env; cached searches only, no live queries");
     }
-    if (search != null && search.budget() == 0) {
+    if (search != null && searchHits.isEmpty() && search.budget() == 0) {
       System.out.println("Search budget is 0: cached searches only, no live queries");
     }
     System.out.println("Results go to " + outDir);
@@ -211,7 +244,12 @@ public final class PocMain {
     Path cacheDir =
         option(opts, "--cache")
             .map(Path::of)
-            .orElse(noSearch ? cfg.dataDir().resolve("match-cache-free") : cfg.matchCacheDir());
+            .orElse(
+                noSearch
+                    ? cfg.dataDir().resolve("match-cache-free")
+                    : option(opts, "--search-hits").isPresent()
+                        ? cfg.dataDir().resolve("match-cache-chrome")
+                        : cfg.matchCacheDir());
     Predicate<CompanyRef> allowSearch =
         r -> {
           Company c = companies.get(r.ico());
@@ -220,7 +258,11 @@ public final class PocMain {
                   c, cfg.searchMinEmployees(), cfg.searchSkipNaturalPersons());
         };
     System.out.println(
-        "Matching " + refs.size() + " companies, concurrency " + cfg.matchConcurrency());
+        "Matching "
+            + refs.size()
+            + " companies, concurrency "
+            + (queueFile.isPresent() ? 1 : cfg.matchConcurrency())
+            + (queueFile.isPresent() ? " (queue order)" : ""));
 
     long start = System.nanoTime();
     List<ResultRow> rows;
@@ -231,8 +273,8 @@ public final class PocMain {
               search,
               new MatchCache(cacheDir),
               DnsChecker.system(),
-              cfg.matchConcurrency(),
-              allowSearch,
+              queueFile.isPresent() ? 1 : cfg.matchConcurrency(),
+              queueFile.isPresent() ? (r -> true) : allowSearch,
               sources);
       rows = runner.run(refs);
     }
@@ -240,8 +282,8 @@ public final class PocMain {
 
     Files.createDirectories(outDir);
     ResultsFile.write(outDir.resolve("results.csv"), outDir.resolve("results.jsonl"), rows);
-    int live = search == null ? 0 : search.used();
-    int budget = search == null ? 0 : search.budget();
+    int live = search == null || searchHits.isPresent() ? 0 : search.used();
+    int budget = search == null || searchHits.isPresent() ? 0 : search.budget();
     int skipped = (int) rows.stream().filter(ResultRow::searchSkippedBudget).count();
     ResultsFile.writeRun(
         outDir.resolve("run.json"),
@@ -278,10 +320,18 @@ public final class PocMain {
     if (!Files.isRegularFile(jsonl)) {
       throw new IllegalStateException("No results in " + resultsDir + "; run 'match' first");
     }
-    Map<String, Truth> truth = Truth.load(cfg.sampleFile(), cfg.labellingFile());
+    Path sampleFile = option(opts, "--sample-file").map(Path::of).orElse(cfg.sampleFile());
+    Path truthFile =
+        option(opts, "--truth")
+            .map(Path::of)
+            .orElse(
+                option(opts, "--sample-file").isPresent()
+                    ? sampleFile.resolveSibling("sample-for-labelling.csv")
+                    : cfg.labellingFile());
+    Map<String, Truth> truth = Truth.load(sampleFile, truthFile);
     Map<String, SampleRow> sample =
-        Files.isRegularFile(cfg.sampleFile())
-            ? SampleService.read(cfg.sampleFile()).stream()
+        Files.isRegularFile(sampleFile)
+            ? SampleService.read(sampleFile).stream()
                 .collect(Collectors.toMap(SampleRow::ico, Function.identity(), (a, b) -> a))
             : Map.of();
     int minEmp = option(opts, "--min-employees").map(Integer::parseInt).orElse(0);
@@ -373,5 +423,64 @@ public final class PocMain {
     if (regionCount >= 0) {
       System.out.printf("Projected searches, region: %.0f%n", regionCount * share);
     }
+  }
+
+  /** Seeded random draw of search-eligible companies that are not in the original sample. */
+  static void sampleFresh(PocConfig cfg, List<String> opts) {
+    Path dir = option(opts, "--dir").map(Path::of).orElse(cfg.validationDir().resolve("fresh"));
+    Path sampleFile = dir.resolve("sample.csv");
+    Path labelFile = dir.resolve("sample-for-labelling.csv");
+    SampleService.ensureWritable(sampleFile, opts.contains("--force"));
+    long seed = option(opts, "--seed").map(Long::parseLong).orElse(20261218L);
+    int size = option(opts, "--size").map(Integer::parseInt).orElse(115);
+    Set<String> used =
+        SampleService.read(cfg.sampleFile()).stream()
+            .map(SampleRow::ico)
+            .collect(Collectors.toSet());
+    List<Company> pool =
+        CompanyListFile.read(cfg.companiesFile()).stream()
+            .filter(c -> !used.contains(c.ico()))
+            .filter(c ->
+                CompanyRefs.searchEligible(
+                    c, cfg.searchMinEmployees(), cfg.searchSkipNaturalPersons()))
+            .toList();
+    List<Company> picked = SampleService.draw(pool, size, seed);
+    System.out.println(
+        "Fresh sample: " + picked.size() + " of " + pool.size() + " eligible (seed " + seed + ")");
+    AresClient ares = cfg.aresEnrich() ? AresClient.withDefaults(cfg.aresCacheDir()) : null;
+    List<SampleRow> rows = SampleService.enrich(picked, ares);
+    SampleService.write(sampleFile, labelFile, rows);
+    System.out.println("Wrote " + sampleFile + " and " + labelFile);
+    rows.stream()
+        .collect(Collectors.groupingBy(SampleRow::band, TreeMap::new, Collectors.counting()))
+        .forEach((b, n) -> System.out.println("  " + b + ": " + n));
+  }
+
+  /** Builds the search queue from the original and fresh free-method results. */
+  static void queue(PocConfig cfg, List<String> opts) {
+    Path original = option(opts, "--original").map(Path::of).orElseThrow();
+    Path fresh = option(opts, "--fresh").map(Path::of).orElseThrow();
+    Path out =
+        option(opts, "--out").map(Path::of).orElse(cfg.validationDir().resolve("search-queue.csv"));
+    Map<String, Company> companies =
+        CompanyListFile.read(cfg.companiesFile()).stream()
+            .collect(Collectors.toMap(Company::ico, Function.identity(), (x, y) -> x));
+    Set<String> eligible =
+        companies.values().stream()
+            .filter(c ->
+                CompanyRefs.searchEligible(
+                    c, cfg.searchMinEmployees(), cfg.searchSkipNaturalPersons()))
+            .map(Company::ico)
+            .collect(Collectors.toSet());
+    var entries =
+        SearchQueue.build(
+            ResultsFile.read(original.resolve("results.jsonl")),
+            ResultsFile.read(fresh.resolve("results.jsonl")),
+            companies,
+            eligible);
+    SearchQueue.write(out, entries);
+    int budget = liveSearchBudget(opts);
+    System.out.println("Queue: " + entries.size() + " companies -> " + out);
+    System.out.println("Inside a budget of " + budget + ": " + Math.min(budget, entries.size()));
   }
 }

@@ -22,7 +22,8 @@ public final class DataSummary {
           "search_response",
           "sample_company",
           "ground_truth",
-          "validation_report");
+          "validation_report",
+          "job_source");
 
   private DataSummary() {}
 
