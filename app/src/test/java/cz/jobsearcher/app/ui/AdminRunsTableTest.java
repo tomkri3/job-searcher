@@ -25,7 +25,7 @@ class AdminRunsTableTest extends UiTestBase {
         mvc.perform(get("/admin").session(session)).andReturn().getResponse().getContentAsString();
     assertThat(html)
         .contains("Beze změny (304)")
-        .contains("Požadavky MPSV")
+        .contains("Požadavky")
         .contains("Dotazy ARES")
         .contains("Chyby ARES");
     // newest first: the unchanged run, then the loaded one

@@ -3,8 +3,10 @@
 <head th:replace="~{fragments :: head('Správa')}"></head>
 <body>
 <header class="appbar">
-  <a class="brand" th:href="@{/}">Hledání práce</a>
-  <span class="updated">Správa</span>
+  <div class="appbar-inner">
+    <a class="brand" th:href="@{/}">Hledání práce</a>
+    <div class="appbar-right"><span class="pagename">Správa</span></div>
+  </div>
 </header>
 <main>
 <h1 class="pagehead">Import dat</h1>
@@ -14,10 +16,14 @@
   <span th:if="${!importEnabled}">Import je vypnutý (JOBSEARCHER_IMPORT_ENABLED).</span>
   <span th:if="${importEnabled and importRunning}">Import právě běží.</span>
 </form>
+<form method="post" th:action="@{/admin/souradnice}">
+  <button type="submit" th:disabled="${!importEnabled or geoRunning}">Doplnit souřadnice</button>
+  <span th:if="${geoRunning}">Souřadnice se právě doplňují.</span>
+</form>
 <h1 class="pagehead">Posledních 30 běhů sběru</h1>
 <div class="tablewrap">
 <table class="plain">
-  <thead><tr><th>Zdroj</th><th>Spuštěno</th><th>Začátek</th><th>Konec</th><th>Stav</th><th>Beze změny (304)</th><th>Požadavky MPSV</th><th>Viděno</th><th>Nové</th><th>Změněné</th><th>Uzavřené</th><th>Dotazy ARES</th><th>Chyby ARES</th><th>Chyba</th></tr></thead>
+  <thead><tr><th>Zdroj</th><th>Spuštěno</th><th>Začátek</th><th>Konec</th><th>Stav</th><th>Beze změny (304)</th><th>Požadavky</th><th>Viděno</th><th>Nové</th><th>Změněné</th><th>Uzavřené</th><th>Dotazy ARES</th><th>Chyby ARES</th><th>Chyba</th></tr></thead>
   <tbody>
     <tr th:each="r : ${runs}">
       <td th:text="${r.run.source}">mpsv</td>

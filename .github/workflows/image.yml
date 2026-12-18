@@ -10,6 +10,8 @@ on:
       - "store/**"
       - "companies/**"
       - "jobs/**"
+      - "crawler/**"
+      - "boards/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"

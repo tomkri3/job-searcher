@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Mapa nabídek')}"></head>
+<body class="mappage">
+<link rel="stylesheet" th:href="@{/webjars/leaflet/1.9.4/dist/leaflet.css}">
+<link rel="stylesheet" th:href="@{/webjars/leaflet.markercluster/1.5.3/dist/MarkerCluster.css}">
+<link rel="stylesheet" th:href="@{/assets/map.css}">
+<header th:replace="~{fragments :: appbar(${tab})}"></header>
+<main class="mapmain">
+  <div class="mapfilters">
+    <span class="mapfilters-text" th:text="${filterText}">kancelářská práce</span>
+    <a class="mapfilters-edit" th:href="@{${listUrl}}">Upravit filtry</a>
+  </div>
+  <div class="maplegend" id="maplegend" aria-label="Význam barev"></div>
+  <div id="map" class="mapbox" role="application" aria-label="Mapa nabídek"
+       th:attr="data-url=@{${dataUrl}},data-job=@{/nabidka/},data-list=@{${listUrl}}">
+    <noscript>Mapa potřebuje zapnutý JavaScript.</noscript>
+  </div>
+  <p class="mapunplaced" id="mapunplaced" hidden>
+    <span id="mapunplaced-text"></span>
+    <a th:href="@{${listUrl}}">Zobrazit v seznamu</a>
+  </p>
+  <p class="mapstatus" id="mapstatus" role="status"></p>
+</main>
+<script th:src="@{/webjars/leaflet/1.9.4/dist/leaflet.js}"></script>
+<script th:src="@{/webjars/leaflet.markercluster/1.5.3/dist/leaflet.markercluster.js}"></script>
+<script th:src="@{/assets/map.js}"></script>
+</body>
+</html>

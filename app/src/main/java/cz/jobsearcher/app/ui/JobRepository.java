@@ -56,6 +56,32 @@ class JobRepository {
     return jdbc.sql("select * from job_list").query(JOB_ROW).list();
   }
 
+  /**
+   * The map point (lat, lon) of every job that has one: the address point of the job's in-area
+   * workplace (newest listing first, a workplace with a RUIAN address before one without), else the
+   * point of its municipality. Jobs without a stored point are missing.
+   */
+  Map<Long, double[]> jobPoints() {
+    var out = new java.util.HashMap<Long, double[]>();
+    jdbc.sql(
+            "select v.job_id, coalesce(ga.lat, gm.lat) as lat, coalesce(ga.lon, gm.lon) as lon"
+                + " from job_list v join lateral ("
+                + "   select l.ruian_address_code, trim(l.municipality_code) as muni"
+                + "   from job_ad a join job_ad_location l on l.ad_id = a.id"
+                + "   where a.job_id = v.job_id and a.closed_at is null and l.in_area"
+                + "   order by (a.id = v.ad_id) desc, (l.ruian_address_code is not null) desc, l.ord"
+                + "   limit 1) loc on true"
+                + " left join geo_point ga on ga.kind = 'address' and ga.code = loc.ruian_address_code"
+                + " left join geo_point gm on gm.kind = 'municipality' and gm.code = loc.muni"
+                + " where coalesce(ga.lat, gm.lat) is not null")
+        .query((rs, n) -> {
+          out.put(rs.getLong(1), new double[] {rs.getDouble(2), rs.getDouble(3)});
+          return null;
+        })
+        .list();
+    return out;
+  }
+
   Optional<JobRow> job(long id) {
     return jdbc.sql("select * from job_list where job_id = ?").param(id).query(JOB_ROW).optional();
   }
@@ -90,16 +116,21 @@ class JobRepository {
       java.math.BigDecimal hoursPerWeek,
       Integer places,
       boolean mentionsLanguage,
-      String description) {}
+      String description,
+      String sourceCode,
+      String sourceName,
+      String url) {}
 
   /** Open listings of a job, newest first. */
   List<Listing> openListings(long jobId) {
     return jdbc.sql(
-            "select id, source_ad_id, posted_at, education_min, start_date, wage_from, wage_to,"
-                + " wage_unit, employment_types, shift, hours_per_week, places_count,"
-                + " coalesce(mentions_language, false) as ml, description from job_ad"
-                + " where job_id = ? and closed_at is null"
-                + " order by posted_at desc nulls last, id desc")
+            "select a.id, a.source_ad_id, a.posted_at, a.education_min, a.start_date, a.wage_from,"
+                + " a.wage_to, a.wage_unit, a.employment_types, a.shift, a.hours_per_week,"
+                + " a.places_count, coalesce(a.mentions_language, false) as ml, a.description,"
+                + " a.source_code, s.name as source_name, a.url from job_ad a"
+                + " join source s on s.code = a.source_code"
+                + " where a.job_id = ? and a.closed_at is null"
+                + " order by a.posted_at desc nulls last, a.id desc")
         .param(jobId)
         .query((rs, n) ->
             new Listing(
@@ -116,7 +147,10 @@ class JobRepository {
                 rs.getBigDecimal("hours_per_week"),
                 (Integer) rs.getObject("places_count"),
                 rs.getBoolean("ml"),
-                rs.getString("description")))
+                rs.getString("description"),
+                rs.getString("source_code"),
+                rs.getString("source_name"),
+                rs.getString("url")))
         .list();
   }
 

@@ -68,6 +68,14 @@ jobsearcher:
     # ARES asks clients not to parallelise; one request per second at most.
     ares-min-interval: 1s
     ares-not-found-recheck: 7d
+  # Map points from the public CUZK RUIAN service; runs only when the import is enabled.
+  geo:
+    # Spring cron (seconds first), evaluated in Europe/Prague.
+    cron: ${JOBSEARCHER_GEO_CRON:0 15 6 * * *}
+    base-url: https://ags.cuzk.gov.cz/arcgis/rest/services/RUIAN/MapServer
+    max-requests: 50
+    min-interval: 1s
+    retry-after: 30d
   api:
     token: ${JOBSEARCHER_API_TOKEN:}
   upload:

@@ -29,6 +29,8 @@ class OfferService {
    * @param newest true for one flat list, newest first
    * @param onlyNew only jobs first seen after the previous visit
    * @param employer an employer's ICO, or null
+   * @param education the highest required education to show (null = any); jobs with no stated
+   *     requirement always pass
    */
   record Filter(
       String query,
@@ -37,7 +39,17 @@ class OfferService {
       Integer minWage,
       boolean newest,
       boolean onlyNew,
-      String employer) {}
+      String employer,
+      EducationLevel education) {
+    /** How many of the five filter panels differ from their default (the "Filtry (2)" button). */
+    int activeFilters() {
+      return (towns.isEmpty() ? 0 : 1)
+          + (allWork ? 1 : 0)
+          + (minWage == null ? 0 : 1)
+          + (newest ? 1 : 0)
+          + (education == null ? 0 : 1);
+    }
+  }
 
   record Row(
       JobRow job,
@@ -162,6 +174,12 @@ class OfferService {
     if (f.minWage() != null) {
       BigDecimal max = Czech.monthlyMax(j.wageFrom(), j.wageTo(), j.wageUnit());
       if (max == null || max.compareTo(BigDecimal.valueOf(f.minWage())) < 0) {
+        return false;
+      }
+    }
+    if (f.education() != null) {
+      EducationLevel required = EducationLevel.ofCode(j.education());
+      if (required != null && required.compareTo(f.education()) > 0) {
         return false;
       }
     }

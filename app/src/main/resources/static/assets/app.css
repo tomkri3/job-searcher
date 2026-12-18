@@ -8,6 +8,9 @@
   --warn: #fff3d6;
   --warn-line: #e8b73c;
   --radius: 10px;
+  /* Sticky offsets; app.js keeps these equal to the measured heights. */
+  --appbar-h: 3.5rem;
+  --colhead-h: 2.2rem;
 }
 
 * { box-sizing: border-box; }
@@ -23,17 +26,21 @@ main { max-width: 1100px; margin: 0 auto; padding: 0 1rem 3rem; }
 a { color: var(--accent); }
 h1, h2 { line-height: 1.2; }
 
-/* app bar */
+/* app bar: pinned, full width; content sits in the same column as main */
 .appbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem;
-  max-width: 1100px; margin: 1rem auto; padding: .7rem 1rem;
-  border: 2px solid var(--line); border-radius: var(--radius);
+  position: sticky; top: 0; z-index: 10;
+  background: #fff; border-bottom: 2px solid var(--line);
+}
+.appbar-inner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.5rem;
+  max-width: 1100px; margin: 0 auto; padding: .6rem 1rem;
 }
 .brand { font-weight: 700; color: var(--ink); text-decoration: none; }
 .tabs { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .tabs a { color: var(--quiet); text-decoration: none; padding: .2rem 0; border-bottom: 2px solid transparent; }
 .tabs a.active { color: var(--ink); font-weight: 600; border-bottom-color: var(--ink); }
 .appbar-right { margin-left: auto; display: flex; align-items: center; gap: 1rem; color: var(--quiet); font-size: .9rem; }
+.updated-line { display: none; margin: .6rem 0 0; color: var(--quiet); font-size: .9rem; }
 .inline { display: inline; margin: 0; }
 .linkbutton { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
 
@@ -50,7 +57,10 @@ h1, h2 { line-height: 1.2; }
   padding: .35rem 1rem; border-radius: 999px; border: 2px solid var(--accent);
   background: #fff; color: var(--ink); font-weight: 600;
 }
-.filters { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; align-items: flex-start; }
+.filters { position: relative; display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0; align-items: flex-start; }
+/* The "Filtry" wrapper is invisible on wide screens: its panel is always open and its button hidden. */
+.filterbtn, .applyall { display: none; }
+.filterbody { display: flex; flex-wrap: wrap; gap: .6rem; align-items: flex-start; }
 .filters input[type=search] {
   flex: 1 1 14rem; min-width: 10rem; padding: .55rem 1rem; border-radius: 999px;
   border: 2px solid var(--line); font: inherit;
@@ -69,6 +79,7 @@ details.dd[open] > summary { border-color: var(--accent); }
   box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
 }
 .panel label { display: flex; gap: .5rem; align-items: center; }
+.panel .note { margin: .2rem 0; color: var(--quiet); font-size: .85rem; max-width: 18rem; }
 .panel input[type=text] { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; width: 100%; }
 .panel button, .searchbutton {
   padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--soft);
@@ -77,14 +88,18 @@ details.dd[open] > summary { border-color: var(--accent); }
 
 /* offers */
 .columns-head {
+  position: sticky; top: var(--appbar-h); z-index: 3; background: #fff;
   display: grid; grid-template-columns: minmax(0, 1fr) 11rem 9rem 4rem 4rem; gap: .5rem 1.5rem;
   padding: .4rem .6rem; color: var(--quiet); font-size: .9rem; border-bottom: 1px solid var(--line);
 }
 .columns-head .wage { text-align: right; }
 .group h2 {
+  position: sticky; top: calc(var(--appbar-h) + var(--colhead-h)); z-index: 2;
   margin: 1rem 0 0; padding: .6rem .6rem; font-size: 1rem; background: var(--soft);
 }
+.offer .lbl { display: none; }
 .pagehead { font-size: 1.2rem; margin: 1.5rem 0 .5rem; }
+.pagename { color: var(--quiet); }
 .offers { list-style: none; margin: 0; padding: 0; }
 .offer {
   display: grid; grid-template-columns: minmax(0, 1fr) 11rem 9rem 4rem 4rem; gap: .5rem 1.5rem;
@@ -108,7 +123,10 @@ details.dd[open] > summary { border-color: var(--accent); }
 .empty { color: var(--quiet); padding: 1rem .6rem; }
 
 /* job page */
-.back { display: inline-block; margin: 1rem 0 .5rem; color: var(--quiet); text-decoration: none; }
+.back {
+  position: sticky; top: 0; z-index: 10; display: block; margin: 0 -1rem .5rem; padding: .8rem 1rem;
+  background: #fff; border-bottom: 2px solid var(--line); color: var(--quiet); text-decoration: none;
+}
 .detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; }
 .detail-head h1 { margin: 0 0 .25rem; font-size: 1.6rem; }
 .sub { margin: 0; color: var(--quiet); }
@@ -133,6 +151,8 @@ details.dd[open] > summary { border-color: var(--accent); }
 .card p { margin: .3rem 0; }
 .maplink { position: absolute; top: .9rem; right: 1.1rem; color: var(--quiet); text-decoration: none; }
 .description { white-space: pre-line; overflow-wrap: anywhere; }
+.detail { min-width: 0; }
+.detail h1, .detail .sub, .card p, .card dd { overflow-wrap: anywhere; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 table.req th, table.req td { padding: .4rem .6rem; text-align: left; vertical-align: top; }
@@ -150,28 +170,114 @@ body.login form { display: flex; flex-direction: column; gap: .6rem; }
 body.login input { padding: .6rem; font: inherit; border: 2px solid var(--line); border-radius: 6px; }
 .error { color: #9b1c1c; font-weight: 600; }
 
-/* narrow screens: rows become stacked cards */
+/* phones */
 @media (max-width: 640px) {
+  :root { --colhead-h: 0px; --appbar-h: 5.6rem; }
+  input, textarea, select { font-size: 16px !important; }
+  main { padding: 0 .75rem 2rem; }
+
+  .appbar-inner {
+    display: grid; grid-template-columns: 1fr auto; grid-template-areas: "brand right" "tabs tabs";
+    gap: 0 1rem; padding: .2rem .75rem 0;
+  }
+  .brand { grid-area: brand; padding: .5rem 0; }
+  .appbar-right { grid-area: right; margin-left: 0; }
+  .appbar-right .updated { display: none; }
+  .linkbutton { min-height: 44px; padding: 0 .25rem; }
+  .tabs {
+    grid-area: tabs; flex-wrap: nowrap; gap: 0 1.1rem; overflow-x: auto; white-space: nowrap;
+    margin: 0 -.75rem; padding: 0 .75rem; scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs a { padding: .65rem 0 .5rem; border-bottom-width: 3px; flex: 0 0 auto; }
+  .tabs a.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .updated-line { display: block; }
+
+  /* filters: search + one "Filtry" button; everything else inside one panel */
+  .filters { flex-wrap: nowrap; flex-direction: column; gap: .5rem; align-items: stretch; }
+  .filters input[type=search] { flex: 1 1 auto; min-width: 0; min-height: 44px; }
+  .searchbutton { display: none; }
+  .filterbox { position: static; }
+  .filterbtn {
+    display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 1.2rem;
+    border: 2px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer;
+    font-weight: 600; white-space: nowrap; list-style: none;
+  }
+  .filterbtn::-webkit-details-marker { display: none; }
+  .filterbtn span { margin-left: .3em; }
+  .filterbox[open] > .filterbtn { border-color: var(--accent); background: var(--accent-soft); }
+  .filterbody {
+    display: flex; flex-direction: column; gap: .9rem; margin-top: .5rem; padding: .9rem;
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+  }
+  details.dd { flex: none; width: 100%; }
+  details.dd > summary { border: 0; padding: 0 0 .3rem; border-radius: 0; font-weight: 700; white-space: normal; }
+  .flat details.dd > summary { pointer-events: none; cursor: default; }
+  .flat .caret { display: none; }
+  .panel { position: static; box-shadow: none; border: 0; padding: 0; min-width: 0; margin: 0; }
+  .panel label { min-height: 44px; }
+  .panel input[type=checkbox], .panel input[type=radio] { width: 1.3rem; height: 1.3rem; flex: none; }
+  .panel input[type=text] { min-height: 44px; padding: .5rem .7rem; }
+  .panel.towns { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .5rem; }
+  .panel label:has(input[type=text]) { flex-direction: column; align-items: stretch; gap: .3rem; }
+  .panel button { display: none; }
+  .filterbody .applyall {
+    display: block; position: sticky; bottom: 0; width: 100%; min-height: 52px; font: inherit; font-weight: 700;
+    cursor: pointer; border: 2px solid var(--accent); border-radius: 999px; background: var(--accent-soft); color: var(--ink);
+  }
+  /* with the script, the panel floats over the list instead of pushing it down */
+  .phone .filters { flex-direction: row; flex-wrap: wrap; }
+  .phone .filters input[type=search] { flex: 1 1 0; }
+  .phone .filterbody {
+    position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; margin: 0;
+    max-height: calc(100dvh - var(--appbar-h) - 6rem); overflow-y: auto; overscroll-behavior: contain;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .18);
+  }
+  .banner button { min-height: 44px; }
+
+  /* offers: stacked cards */
   .columns-head { display: none; }
+  .group h2 { margin-top: .6rem; padding: .6rem .75rem; }
   .offer {
-    grid-template-columns: 1fr auto auto; grid-template-areas:
-      "main main main"
-      "wage date date"
-      "save hide hide";
-    gap: .3rem .6rem; margin: .6rem 0; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius);
+    grid-template-columns: 1fr 1fr; grid-template-areas:
+      "main main"
+      "wage date"
+      "save hide";
+    gap: .4rem .75rem; margin: .6rem 0; padding: .8rem; border: 1px solid var(--line); border-radius: var(--radius);
   }
   .offer-main { grid-area: main; }
-  .offer-wage { grid-area: wage; text-align: left; font-weight: 600; }
+  .offer-wage { grid-area: wage; text-align: left; font-weight: 700; }
   .offer-date { grid-area: date; justify-content: flex-end; }
-  .offer-save { grid-area: save; text-align: left !important; }
-  .offer-hide { grid-area: hide; text-align: right !important; }
-  .appbar-right { margin-left: 0; width: 100%; justify-content: space-between; }
-  .detail-head .apply { text-align: left; align-items: flex-start; }
+  .offer-save { grid-area: save; }
+  .offer-hide { grid-area: hide; }
+  .offer-save, .offer-hide { text-align: center !important; }
+  .offer .lbl { display: inline; }
+  .offer .icon, .offer .textbutton {
+    width: 100%; min-height: 44px; padding: 0 .5rem; font: inherit; font-weight: 600; font-size: 1rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--ink);
+  }
+  .offer .icon.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+  /* job page */
+  .back { margin: 0 -.75rem .5rem; padding: .75rem; min-height: 44px; }
+  .detail-head h1 { font-size: 1.35rem; }
+  .detail-head, .detail-head .apply { width: 100%; }
+  .detail-head .apply { align-items: stretch; text-align: left; }
+  .detail-head .apply .note { max-width: none; }
+  .primary { display: block; width: 100%; text-align: center; padding: .85rem 1rem; min-height: 48px; }
+  .actions { flex-direction: column; gap: .5rem; }
+  .actions form { display: block; width: 100%; }
+  .pill { width: 100%; min-height: 44px; }
+  .notebox { align-items: stretch; }
+  .notebox textarea { max-width: none; }
+  .card { padding: .7rem .85rem; }
   .maplink { position: static; display: block; margin-bottom: .3rem; }
-  .panel { position: static; box-shadow: none; margin-top: .3rem; }
-  details.dd { flex: 1 1 100%; }
   .req-list dt { float: none; width: auto; }
   .req-list dd { margin-left: 0; }
+  .tablewrap { max-width: 100%; }
+  table.narrow { max-width: 100%; }
+  body.login main { padding-top: 2rem; }
+  body.login input { min-height: 44px; }
 }
 
 .notice { padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--soft); }

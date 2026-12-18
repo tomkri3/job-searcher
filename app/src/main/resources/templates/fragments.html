@@ -11,18 +11,24 @@
 <body>
 
 <header class="appbar" th:fragment="appbar(tab)">
-  <a class="brand" th:href="@{/}">Hledání práce</a>
-  <nav class="tabs">
-    <a th:href="@{/}" th:classappend="${tab == 'nabidky'} ? 'active'">Nabídky</a>
-    <a th:href="@{/ulozene}" th:classappend="${tab == 'ulozene'} ? 'active'">Uložené (<span th:text="${counts.saved}">0</span>)</a>
-    <a th:href="@{/odpovezeno}" th:classappend="${tab == 'odpovezeno'} ? 'active'">Odpovězeno (<span th:text="${counts.applied}">0</span>)</a>
-    <a th:href="@{/skryte}" th:classappend="${tab == 'skryte'} ? 'active'">Skryté (<span th:text="${counts.hidden}">0</span>)</a>
-  </nav>
-  <div class="appbar-right">
-    <span class="updated" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></span>
-    <form class="inline" method="post" th:action="@{/odhlaseni}"><button type="submit" class="linkbutton">Odhlásit</button></form>
+  <div class="appbar-inner">
+    <a class="brand" th:href="@{/}">Hledání práce</a>
+    <nav class="tabs" aria-label="Sekce">
+      <a th:href="@{/}" th:classappend="${tab == 'nabidky'} ? 'active'" th:attr="aria-current=${tab == 'nabidky'} ? 'page'">Nabídky</a>
+      <a th:href="@{/mapa}" th:classappend="${tab == 'mapa'} ? 'active'" th:attr="aria-current=${tab == 'mapa'} ? 'page'">Mapa</a>
+      <a th:href="@{/ulozene}" th:classappend="${tab == 'ulozene'} ? 'active'" th:attr="aria-current=${tab == 'ulozene'} ? 'page'">Uložené (<span th:text="${counts.saved}">0</span>)</a>
+      <a th:href="@{/odpovezeno}" th:classappend="${tab == 'odpovezeno'} ? 'active'" th:attr="aria-current=${tab == 'odpovezeno'} ? 'page'">Odpovězeno (<span th:text="${counts.applied}">0</span>)</a>
+      <a th:href="@{/skryte}" th:classappend="${tab == 'skryte'} ? 'active'" th:attr="aria-current=${tab == 'skryte'} ? 'page'">Skryté (<span th:text="${counts.hidden}">0</span>)</a>
+    </nav>
+    <div class="appbar-right">
+      <span class="updated" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></span>
+      <form class="inline" method="post" th:action="@{/odhlaseni}"><button type="submit" class="linkbutton">Odhlásit</button></form>
+    </div>
   </div>
 </header>
+
+<!-- The "updated" line shown in the page on phones (the app bar carries it on wider screens) -->
+<p class="updated-line" th:fragment="updatedline" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></p>
 
 <!-- One offer row. r = OfferService.Row, back = address to return to, restore = show "Vrátit" -->
 <li class="offer" th:fragment="row(r, back, restore)">
@@ -41,12 +47,12 @@
   <form class="offer-save" method="post" th:action="@{/nabidka/{id}/stav(id=${r.job.jobId})}">
     <input type="hidden" name="zpet" th:value="${back}">
     <input type="hidden" name="stav" value="saved">
-    <button type="submit" class="icon" th:title="${r.saved} ? 'Uloženo, klikněte pro zrušení' : 'Uložit'" th:aria-label="${r.saved} ? 'Zrušit uložení' : 'Uložit'" th:text="${r.saved} ? '★' : '☆'" th:classappend="${r.saved} ? 'on'">☆</button>
+    <button type="submit" class="icon" th:title="${r.saved} ? 'Uloženo, klikněte pro zrušení' : 'Uložit'" th:aria-label="${r.saved} ? 'Zrušit uložení' : 'Uložit'" th:classappend="${r.saved} ? 'on'"><span class="ico" aria-hidden="true" th:text="${r.saved} ? '★' : '☆'">☆</span><span class="lbl" th:text="${r.saved} ? ' Uloženo' : ' Uložit'"> Uložit</span></button>
   </form>
   <form class="offer-hide" method="post" th:action="@{/nabidka/{id}/stav(id=${r.job.jobId})}">
     <input type="hidden" name="zpet" th:value="${back}">
     <input type="hidden" name="stav" value="hidden">
-    <button type="submit" class="icon" title="Skrýt" aria-label="Skrýt" th:if="${!restore}">✕</button>
+    <button type="submit" class="icon" title="Skrýt" aria-label="Skrýt" th:if="${!restore}"><span class="ico" aria-hidden="true">✕</span><span class="lbl"> Skrýt</span></button>
     <button type="submit" class="textbutton" th:if="${restore}">Vrátit</button>
   </form>
 </li>

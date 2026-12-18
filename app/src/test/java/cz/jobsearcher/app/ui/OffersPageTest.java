@@ -100,10 +100,19 @@ class OffersPageTest extends UiTestBase {
   void everyFilterShowsADropdownArrow() throws Exception {
     String html = page("/");
     assertThat(html).contains("Hledat pozici, firmu…");
-    assertThat(html).contains("Město: <span>všechna</span> ▾");
-    assertThat(html).contains("Práce: <span>kancelářská</span> ▾");
-    assertThat(html).contains("Mzda: libovolná</span> ▾");
-    assertThat(html).contains("Nejlepší shoda</span> ▾");
+    String caret = "<span class=\"caret\"> ▾</span>";
+    assertThat(html).contains("Město: <span>všechna</span>" + caret);
+    assertThat(html).contains("Práce: <span>kancelářská</span>" + caret);
+    assertThat(html).contains("Mzda: libovolná</span>" + caret);
+    assertThat(html).contains("Nejlepší shoda</span>" + caret);
+  }
+
+  @Test
+  void filterButtonCountsTheFiltersThatDifferFromTheDefault() throws Exception {
+    seed.job(Seed.ad().title("Referent obchodu"));
+    assertThat(page("/")).contains(">Filtry</summary>");
+    String html = page("/?prace=vse&razeni=nove&mzda=30000");
+    assertThat(html).contains(">Filtry<span> (3)</span></summary>");
   }
 
   @Test
@@ -351,5 +360,41 @@ class OffersPageTest extends UiTestBase {
     assertThat(page("/odpovezeno")).contains("Odpovězená").doesNotContain("Uložená");
     String hidden = page("/skryte");
     assertThat(hidden).contains("Skrytá", "Skrytá dva").contains(">Vrátit</button>");
+  }
+
+  @Test
+  void educationFilterKeepsUnknownAndDropsHigherRequirements() throws Exception {
+    seed.job(Seed.ad().title("Bez uvedeného").education(null));
+    seed.job(Seed.ad().ico("00000002").title("Základní práce").education("zaklPraktSkol"));
+    seed.job(Seed.ad().ico("00000003").title("Maturitní práce").education("usoSMat"));
+    seed.job(Seed.ad().ico("00000004").title("Vysokoškolská práce").education("bakal"));
+
+    String any = page("/");
+    assertThat(any).contains("Bez uvedeného", "Základní práce", "Maturitní práce");
+    assertThat(any).contains("Vysokoškolská práce").contains("Vzdělání: <span>jakékoli</span>");
+    assertThat(page("/?vzdelani=")).contains("Vysokoškolská práce");
+    assertThat(page("/?vzdelani=nesmysl")).contains("Vysokoškolská práce");
+
+    String basic = page("/?vzdelani=zakladni");
+    assertThat(basic).contains("Bez uvedeného", "Základní práce");
+    assertThat(basic).doesNotContain("Maturitní práce").doesNotContain("Vysokoškolská práce");
+
+    String matura = page("/?vzdelani=maturita");
+    assertThat(matura).contains("Bez uvedeného", "Základní práce", "Maturitní práce");
+    assertThat(matura).doesNotContain("Vysokoškolská práce");
+    assertThat(matura).contains("Vzdělání: <span>nejvýše maturita</span>");
+    assertThat(matura).contains("Nabídky bez uvedeného vzdělání se zobrazují vždy.");
+    assertThat(matura).containsPattern("value=\"maturita\"[^>]*checked");
+
+    assertThat(page("/?vzdelani=vs")).contains("Vysokoškolská práce");
+  }
+
+  @Test
+  void educationCountsAsAnActiveFilterAndSurvivesInLinks() throws Exception {
+    seed.job(Seed.ad().title("Referent obchodu"));
+    assertThat(page("/?vzdelani=vyuceni"))
+        .contains(">Filtry<span> (1)</span></summary>")
+        .contains("vzdelani=vyuceni");
+    assertThat(page("/?prace=vse&vzdelani=vyuceni")).contains(">Filtry<span> (2)</span></summary>");
   }
 }
