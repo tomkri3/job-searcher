@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Správa')}"></head>
+<body>
+<header class="appbar">
+  <a class="brand" th:href="@{/}">Hledání práce</a>
+  <span class="updated">Správa</span>
+</header>
+<main>
+<h1 class="pagehead">Posledních 30 běhů sběru</h1>
+<div class="tablewrap">
+<table class="plain">
+  <thead><tr><th>Zdroj</th><th>Začátek</th><th>Konec</th><th>Stav</th><th>Viděno</th><th>Nové</th><th>Změněné</th><th>Uzavřené</th><th>Chyba</th></tr></thead>
+  <tbody>
+    <tr th:each="r : ${runs}">
+      <td th:text="${r.run.source}">mpsv</td>
+      <td th:text="${r.started}">1. 1. 2026 10:00</td>
+      <td th:text="${r.finished}">1. 1. 2026 10:05</td>
+      <td th:text="${r.run.status}">ok</td>
+      <td class="num" th:text="${r.run.seen}">0</td>
+      <td class="num" th:text="${r.run.added}">0</td>
+      <td class="num" th:text="${r.run.changed}">0</td>
+      <td class="num" th:text="${r.run.closed}">0</td>
+      <td th:text="${r.run.error}"></td>
+    </tr>
+    <tr th:if="${runs.isEmpty()}"><td colspan="9">Zatím žádný běh.</td></tr>
+  </tbody>
+</table>
+</div>
+<h1 class="pagehead">Otevřené nabídky v oblasti podle skupiny</h1>
+<table class="plain narrow">
+  <thead><tr><th>Skupina (tier)</th><th>Počet</th></tr></thead>
+  <tbody>
+    <tr th:each="t : ${tiers}"><td th:text="${t.key}">1</td><td class="num" th:text="${t.value}">0</td></tr>
+    <tr th:if="${tiers.isEmpty()}"><td colspan="2">Žádné nabídky.</td></tr>
+  </tbody>
+</table>
+</main>
+</body>
+</html>

@@ -19,14 +19,21 @@ import java.util.Set;
 /**
  * The target area as a set of municipality codes. The area is private configuration (the repo is
  * public): town names come from {@code filter.municipalityNames}, extra codes from {@code
- * area.municipalityCodes}.
+ * area.municipalityCodes}. Display names of those extra codes come from {@code
+ * area.municipalityCodeNames} ({@code code:Name,code:Name}).
  *
  * @param municipalityCodes 6-digit municipality codes counted as "in area"
+ * @param municipalityNames display names by code (may lack some codes)
  */
-public record Area(Set<String> municipalityCodes) {
+public record Area(Set<String> municipalityCodes, Map<String, String> municipalityNames) {
 
   public Area {
     municipalityCodes = Set.copyOf(municipalityCodes);
+    municipalityNames = Map.copyOf(municipalityNames);
+  }
+
+  public Area(Set<String> municipalityCodes) {
+    this(municipalityCodes, Map.of());
   }
 
   public boolean contains(String municipalityCode) {
@@ -47,6 +54,13 @@ public record Area(Set<String> municipalityCodes) {
       throw new UncheckedIOException(e);
     }
     Set<String> codes = new HashSet<>();
+    Map<String, String> display = new HashMap<>();
+    for (String pair : props.getProperty("area.municipalityCodeNames", "").split(",")) {
+      int i = pair.indexOf(':');
+      if (i > 0 && !pair.substring(i + 1).isBlank()) {
+        display.put(pair.substring(0, i).trim(), pair.substring(i + 1).trim());
+      }
+    }
     for (String c : props.getProperty("area.municipalityCodes", "").split(",")) {
       if (!c.isBlank()) {
         codes.add(c.trim());
@@ -60,6 +74,7 @@ public record Area(Set<String> municipalityCodes) {
     }
     if (!names.isEmpty() && Files.isRegularFile(companiesJsonl)) {
       Map<String, Set<String>> byName = new HashMap<>();
+      Map<String, String> shown = new HashMap<>();
       for (Company c : CompanyListFile.read(companiesJsonl)) {
         if (c.municipalityName() != null
             && c.municipalityCode() != null
@@ -67,11 +82,18 @@ public record Area(Set<String> municipalityCodes) {
           byName
               .computeIfAbsent(fold(c.municipalityName()), k -> new HashSet<>())
               .add(c.municipalityCode());
+          shown.putIfAbsent(fold(c.municipalityName()), c.municipalityName().trim());
         }
       }
-      byName.values().stream().filter(s -> s.size() == 1).forEach(codes::addAll);
+      byName.forEach((name, set) -> {
+        if (set.size() == 1) {
+          String code = set.iterator().next();
+          codes.add(code);
+          display.putIfAbsent(code, shown.get(name));
+        }
+      });
     }
-    return new Area(codes);
+    return new Area(codes, display);
   }
 
   private static String fold(String s) {

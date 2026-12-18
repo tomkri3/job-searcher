@@ -105,6 +105,13 @@ services:
       # Bearer token of every endpoint except /actuator/health; the app refuses to start when it
       # is blank, change-me or shorter than 16 characters.
       JOBSEARCHER_API_TOKEN: ${JOBSEARCHER_API_TOKEN:?set JOBSEARCHER_API_TOKEN in .env}
+      # Web UI: password of the login (12+ characters; unset = the UI answers 503, the API works),
+      # cookie and label settings (docs/DEPLOY.md). Empty values fall back to the defaults.
+      JOBSEARCHER_UI_PASSWORD: ${JOBSEARCHER_UI_PASSWORD:-}
+      JOBSEARCHER_UI_COOKIE_SECURE: ${JOBSEARCHER_UI_COOKIE_SECURE:-false}
+      JOBSEARCHER_UI_LANGUAGE_NAME: ${JOBSEARCHER_UI_LANGUAGE_NAME:-}
+      JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL: ${JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL:-}
+      JOBSEARCHER_UI_APPLY_URL_TEMPLATE: ${JOBSEARCHER_UI_APPLY_URL_TEMPLATE:-}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${APP_HOST_PORT:-28081}:8080"
     healthcheck:

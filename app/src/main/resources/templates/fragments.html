@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title th:text="${title}">Hledání práce</title>
+  <link rel="stylesheet" th:href="@{/assets/app.css}">
+  <script th:src="@{/assets/app.js}" defer></script>
+</head>
+<body>
+
+<header class="appbar" th:fragment="appbar(tab)">
+  <a class="brand" th:href="@{/}">Hledání práce</a>
+  <nav class="tabs">
+    <a th:href="@{/}" th:classappend="${tab == 'nabidky'} ? 'active'">Nabídky</a>
+    <a th:href="@{/ulozene}" th:classappend="${tab == 'ulozene'} ? 'active'">Uložené (<span th:text="${counts.saved}">0</span>)</a>
+    <a th:href="@{/odpovezeno}" th:classappend="${tab == 'odpovezeno'} ? 'active'">Odpovězeno (<span th:text="${counts.applied}">0</span>)</a>
+    <a th:href="@{/skryte}" th:classappend="${tab == 'skryte'} ? 'active'">Skryté (<span th:text="${counts.hidden}">0</span>)</a>
+  </nav>
+  <div class="appbar-right">
+    <span class="updated" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></span>
+    <form class="inline" method="post" th:action="@{/odhlaseni}"><button type="submit" class="linkbutton">Odhlásit</button></form>
+  </div>
+</header>
+
+<!-- One offer row. r = OfferService.Row, back = address to return to, restore = show "Vrátit" -->
+<li class="offer" th:fragment="row(r, back, restore)">
+  <div class="offer-main">
+    <a class="offer-title" th:href="@{/nabidka/{id}(id=${r.job.jobId})}" th:text="${r.job.title}">Pozice</a>
+    <div class="offer-line" th:text="${r.line}">firma · město</div>
+    <div class="offer-reason" th:if="${r.reason != null}" th:text="${r.reason}">důvod</div>
+    <div class="offer-reason" th:if="${r.similar != null}" th:text="${r.similar}">podobná</div>
+  </div>
+  <div class="offer-wage" th:text="${r.wage}">52 000 Kč</div>
+  <div class="offer-date">
+    <span th:text="${r.posted}">9. 11.</span>
+    <span class="badge" th:if="${r.fresh}">nové</span>
+    <span class="badge quiet" th:if="${r.applied}">odpovězeno</span>
+  </div>
+  <form class="offer-save" method="post" th:action="@{/nabidka/{id}/stav(id=${r.job.jobId})}">
+    <input type="hidden" name="zpet" th:value="${back}">
+    <input type="hidden" name="stav" value="saved">
+    <button type="submit" class="icon" th:title="${r.saved} ? 'Uloženo, klikněte pro zrušení' : 'Uložit'" th:aria-label="${r.saved} ? 'Zrušit uložení' : 'Uložit'" th:text="${r.saved} ? '★' : '☆'" th:classappend="${r.saved} ? 'on'">☆</button>
+  </form>
+  <form class="offer-hide" method="post" th:action="@{/nabidka/{id}/stav(id=${r.job.jobId})}">
+    <input type="hidden" name="zpet" th:value="${back}">
+    <input type="hidden" name="stav" value="hidden">
+    <button type="submit" class="icon" title="Skrýt" aria-label="Skrýt" th:if="${!restore}">✕</button>
+    <button type="submit" class="textbutton" th:if="${restore}">Vrátit</button>
+  </form>
+</li>
+</body>
+</html>

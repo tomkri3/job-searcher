@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${d.job.title})}"></head>
+<body>
+<main class="detail">
+  <a class="back" th:href="@{/}">‹ Zpět na nabídky</a>
+
+  <div class="detail-head">
+    <div>
+      <h1 th:text="${d.job.title}">Pozice</h1>
+      <p class="sub"><span th:text="${d.job.employer}">Firma</span><span th:if="${d.job.townName != null}"> · <span th:text="${d.job.townName}">Město</span></span></p>
+    </div>
+    <div class="apply">
+      <a class="primary" th:href="${d.applyUrl}" target="_blank" rel="noopener noreferrer">Odpovědět na inzerát ↗</a>
+      <p class="note" th:text="${d.applyNote}">Otevře inzerát…</p>
+    </div>
+  </div>
+
+  <div class="chips">
+    <span class="chip" th:each="c : ${d.chips}" th:classappend="${c.caveat} ? 'caveat'" th:text="${c.text}">chip</span>
+  </div>
+
+  <div class="actions">
+    <form method="post" th:action="@{/nabidka/{id}/stav(id=${d.job.jobId})}" class="inline">
+      <input type="hidden" name="stav" value="saved">
+      <button type="submit" class="pill" th:classappend="${d.saved} ? 'on'" th:text="${d.saved} ? '★ Uloženo' : '☆ Uložit'">☆ Uložit</button>
+    </form>
+    <form method="post" th:action="@{/nabidka/{id}/stav(id=${d.job.jobId})}" class="inline">
+      <input type="hidden" name="stav" value="hidden">
+      <input type="hidden" name="zpet" value="/">
+      <button type="submit" class="pill">Nezajímá mě</button>
+    </form>
+    <form method="post" th:action="@{/nabidka/{id}/stav(id=${d.job.jobId})}" class="inline">
+      <input type="hidden" name="stav" value="applied">
+      <button type="submit" class="pill" th:classappend="${d.applied} ? 'on'">Už jsem odpověděl/a</button>
+    </form>
+  </div>
+
+  <form method="post" class="notebox" th:action="@{/nabidka/{id}/poznamka(id=${d.job.jobId})}">
+    <label for="poznamka">Poznámka</label>
+    <textarea id="poznamka" name="poznamka" rows="3" maxlength="4000" th:text="${d.note}"></textarea>
+    <button type="submit" class="pill">Uložit poznámku</button>
+  </form>
+
+  <section class="card">
+    <h2>Požadavky<span th:if="${d.multiple}"> · inzeráty na tuto pozici se liší</span></h2>
+    <p th:if="${d.summary != null}" th:text="${d.summary}">Novější inzerát…</p>
+    <div class="tablewrap" th:if="${d.multiple}">
+      <table class="req">
+        <thead><tr><th></th><th th:each="c : ${d.columns}" th:text="${c}">Inzerát</th></tr></thead>
+        <tbody>
+          <tr th:each="r : ${d.requirements}" th:classappend="${r.differs} ? 'differs'">
+            <th scope="row" th:text="${r.label}">Vzdělání</th>
+            <td th:each="v : ${r.values}" th:text="${v}">hodnota</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <dl class="req-list" th:if="${!d.multiple}">
+      <th:block th:each="r : ${d.requirements}">
+        <dt th:text="${r.label}">Vzdělání</dt>
+        <dd th:text="${r.values[0]}">hodnota</dd>
+      </th:block>
+    </dl>
+    <p class="note" th:if="${d.multiple}">Nejste si jisti, co platí? Zeptejte se zaměstnavatele.
+      <span th:each="l : ${d.olderLinks}"> · <a th:href="${l.url}" target="_blank" rel="noopener noreferrer"><span th:text="${l.text}">Starší inzerát</span> ↗</a></span>
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>O pozici</h2>
+    <a class="maplink" th:if="${d.mapUrl != null}" th:href="${d.mapUrl}" target="_blank" rel="noopener noreferrer">Zobrazit na mapě ↗</a>
+    <p th:if="${!d.workingTime.isEmpty()}">Pracovní doba: <span th:text="${d.workingTime}">plný úvazek</span></p>
+    <p>Volná místa: <span th:text="${d.vacancies}">1</span></p>
+    <p th:if="${d.address != null and !d.address.isEmpty()}">Místo práce: <span th:text="${d.address}">adresa</span></p>
+  </section>
+
+  <section class="card">
+    <h2>Popis práce (z novějšího inzerátu)</h2>
+    <p class="description" th:text="${d.description != null} ? ${d.description} : 'Inzerát nemá žádný popis.'">Popis</p>
+  </section>
+
+  <section class="card">
+    <h2>O firmě</h2>
+    <a class="maplink" th:href="${d.companyUrl}">Všechny nabídky firmy ›</a>
+    <p><span th:text="${d.companyName}">Firma</span><span th:if="${d.companySeat != null}"> · sídlo: <span th:text="${d.companySeat}">Město</span></span></p>
+    <p th:if="${!d.otherJobs.isEmpty()}">Další volná místa:
+      <span th:each="l, st : ${d.otherJobs}"><a th:href="${l.url}" th:text="${l.text}">Pozice</a><span th:if="${!st.last}">, </span></span>
+    </p>
+  </section>
+</main>
+</body>
+</html>

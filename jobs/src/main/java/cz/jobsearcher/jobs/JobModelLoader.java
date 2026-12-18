@@ -38,18 +38,48 @@ public final class JobModelLoader {
   private static final Logger LOG = LoggerFactory.getLogger(JobModelLoader.class);
   private static final String SOURCE = "mpsv";
   private static final int CHUNK = 1000;
-  private static final int SCORER_VERSION = 1;
+  private static final int SCORER_VERSION = RuleScorer.VERSION;
   private static final Pattern ICO = Pattern.compile("[0-9]{8}");
 
   private final DataSource ds;
   private final JobAdMapper mapper;
+  private final Area area;
+  private final JobScorer scorer;
 
   public JobModelLoader(DataSource ds, Area area, LanguageMatch language) {
-    this.ds = ds;
-    this.mapper = new JobAdMapper(area, language);
+    this(ds, area, language, ScoringConfig.empty());
   }
 
-  /** Applies the Flyway migrations (V1..V3). */
+  public JobModelLoader(DataSource ds, Area area, LanguageMatch language, ScoringConfig scoring) {
+    this.ds = ds;
+    this.area = area;
+    this.mapper = new JobAdMapper(area, language);
+    this.scorer = new JobScorer(scoring, language);
+  }
+
+  /** Upserts the area's municipality names (code as the name when none is configured). */
+  void syncMunicipalities(Connection c) throws SQLException {
+    try (PreparedStatement ps =
+        c.prepareStatement(
+            "insert into municipality (code, name, in_area) values (?,?,true)"
+                + " on conflict (code) do update set name = excluded.name, in_area = true")) {
+      for (String code : area.municipalityCodes()) {
+        String name = area.municipalityNames().get(code);
+        if (name == null) {
+          LOG.warn(
+              "no display name for area municipality {}; set area.municipalityCodeNames", code);
+          name = code;
+        }
+        ps.setString(1, code);
+        ps.setString(2, name);
+        ps.addBatch();
+      }
+      ps.executeBatch();
+    }
+    c.commit();
+  }
+
+  /** Applies the Flyway migrations (V1..V4). */
   public static void migrate(DataSource ds) {
     DataExporter.migrate(ds);
   }
@@ -102,6 +132,7 @@ public final class JobModelLoader {
 
     try (Connection c = ds.getConnection()) {
       c.setAutoCommit(false);
+      syncMunicipalities(c);
       stats.runId = startRun(c, sourceLastModified);
       boolean ok = false;
       try {
@@ -129,6 +160,8 @@ public final class JobModelLoader {
             });
         flush(c, chunk, res, stats);
         closeMissing(c, stats);
+        scorer.scoreOpenJobs(c);
+        c.commit();
         finishRun(c, stats, "ok", null);
         ok = true;
       } finally {
@@ -284,8 +317,9 @@ public final class JobModelLoader {
         insert into job_ad (source_code, source_ad_id, job_id, url, title, employer_ico,
           employer_name, cz_isco, places_count, wage_from, wage_to, wage_unit, hours_per_week,
           shift, education_min, employment_types, languages, description, posted_at, changed_at,
-          valid_until, start_date, location_kind, first_seen_run, last_seen_run, content_hash, raw)
-        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?::jsonb)
+          valid_until, start_date, location_kind, first_seen_run, last_seen_run, content_hash, raw,
+          mentions_language)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?::jsonb,?)
         on conflict (source_code, source_ad_id) do update set job_id = excluded.job_id,
           url = excluded.url, title = excluded.title, employer_ico = excluded.employer_ico,
           employer_name = excluded.employer_name, cz_isco = excluded.cz_isco,
@@ -298,7 +332,8 @@ public final class JobModelLoader {
           valid_until = excluded.valid_until, start_date = excluded.start_date,
           location_kind = excluded.location_kind, last_seen_at = now(),
           last_seen_run = excluded.last_seen_run, closed_at = null,
-          content_hash = excluded.content_hash, raw = excluded.raw
+          content_hash = excluded.content_hash, raw = excluded.raw,
+          mentions_language = excluded.mentions_language
         """;
     try (PreparedStatement ps = c.prepareStatement(sql)) {
       for (JobAdRow r : write) {
@@ -333,7 +368,8 @@ public final class JobModelLoader {
         ps.setLong(i++, run);
         ps.setLong(i++, run);
         ps.setString(i++, r.contentHash());
-        ps.setString(i, r.rawJson());
+        ps.setString(i++, r.rawJson());
+        ps.setBoolean(i, r.mentionsLanguage());
         ps.addBatch();
       }
       ps.executeBatch();
@@ -381,7 +417,7 @@ public final class JobModelLoader {
       ps.executeBatch();
     }
 
-    // score: only mentions_language is filled; it is sticky (or-ed) per job
+    // score: a placeholder row; the scorer pass after the load recomputes every flag and the tier
     var language = new HashMap<String, Boolean>();
     write.forEach(r -> language.merge(r.mergeKey(), r.mentionsLanguage(), Boolean::logicalOr));
     try (PreparedStatement ps =

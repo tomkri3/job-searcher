@@ -20,10 +20,21 @@ spring:
       enabled: true
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  thymeleaf:
+    cache: true
 
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  servlet:
+    session:
+      timeout: 8h
+      # Cookie only: never put the session id into URLs (";jsessionid=" redirects broke the login).
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${JOBSEARCHER_UI_COOKIE_SECURE:false}
 
 management:
   endpoints:
@@ -45,3 +56,13 @@ jobsearcher:
     max-entry-bytes: 268435456
     # largest bundle, uncompressed (512 MB)
     max-total-bytes: 536870912
+  ui:
+    # Password of the web UI (at least 12 characters). Unset: every UI path answers 503.
+    password: ${JOBSEARCHER_UI_PASSWORD:}
+    # Secure cookies need HTTPS; the LAN deployment is plain http.
+    cookie-secure: ${JOBSEARCHER_UI_COOKIE_SECURE:false}
+    # The preferred language: profile-specific, set by env (generic defaults here).
+    language-name: ${JOBSEARCHER_UI_LANGUAGE_NAME:Preferovaný jazyk}
+    language-group-label: ${JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL:Nabídky s preferovaným jazykem}
+    # Ad on the Úřad práce portal; {id} = the ad's source id.
+    apply-url-template: ${JOBSEARCHER_UI_APPLY_URL_TEMPLATE:https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/{id}}

@@ -1,5 +1,6 @@
 package cz.jobsearcher.app;
 
+import cz.jobsearcher.app.ui.UiPaths;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,9 +17,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Requires {@code Authorization: Bearer <JOBSEARCHER_API_TOKEN>} on every request except the health
  * endpoint ({@code /actuator/health} and its sub-paths). Constant-time comparison; 401 also for
- * paths that do not exist; fails closed on odd paths. The app refuses to start when the token is
- * blank, {@code change-me} or shorter than {@value #MIN_LENGTH} characters. Same scheme as
- * property-tracker's filter.
+ * paths that do not exist; fails closed on odd paths. The known UI paths ({@link UiPaths}) are
+ * passed on to the UI's own password login instead; the bearer token never opens them. The app
+ * refuses to start when the token is blank, {@code change-me} or shorter than {@value #MIN_LENGTH}
+ * characters. Same scheme as property-tracker's filter.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
@@ -61,7 +63,9 @@ public class ApiTokenFilter extends OncePerRequestFilter {
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
     String path = plainPath(request);
-    if (isHealth(path) || (path != null && hasValidToken(request))) {
+    if (isHealth(path)
+        || (path != null && UiPaths.isUi(path)) // the UI has its own login (UiAccessFilter)
+        || (path != null && hasValidToken(request))) {
       chain.doFilter(request, response);
       return;
     }
@@ -77,7 +81,7 @@ public class ApiTokenFilter extends OncePerRequestFilter {
   }
 
   /** The request path without the context path, or null if it is odd (never authorised). */
-  static String plainPath(HttpServletRequest request) {
+  public static String plainPath(HttpServletRequest request) {
     String uri = request.getRequestURI();
     String context = request.getContextPath();
     if (uri == null || (context != null && !uri.startsWith(context))) {

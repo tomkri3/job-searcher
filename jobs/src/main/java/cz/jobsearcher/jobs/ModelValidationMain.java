@@ -42,7 +42,7 @@ public final class ModelValidationMain {
     System.out.println("area municipality codes: " + area.municipalityCodes().size());
     JobModelLoader.migrate(ds);
     var language = LanguageMatch.load(config);
-    var loader = new JobModelLoader(ds, area, language);
+    var loader = new JobModelLoader(ds, area, language, ScoringConfig.load(config));
     int listed = loader.loadAreaList(data.resolve("companies/companies.jsonl"));
     LoadStats stats =
         loader.load(

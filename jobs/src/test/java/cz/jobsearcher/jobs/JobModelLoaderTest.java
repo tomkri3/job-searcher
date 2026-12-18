@@ -12,6 +12,7 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
@@ -445,6 +446,123 @@ class JobModelLoaderTest {
     assertThat(LanguageMatch.of(null, "").enabled()).isFalse();
     assertThat(count("select count(*) from job_score where mentions_language")).isZero();
     assertThat(count("select count(*) from job_score where tier = 9")).isEqualTo(4);
+  }
+
+  @Test
+  void scorerVersion2SetsRoleFlagsAndTiers_andV4RowsAreFilled() throws Exception {
+    var config =
+        new ScoringConfig(
+            List.of("asistent", "junior"),
+            List.of("inženýr"),
+            List.of("junior", "absolvent", "bez praxe"),
+            List.of("33", "24"),
+            List.of("21"));
+    loader =
+        new JobModelLoader(
+            ds,
+            new Area(Set.of("999999"), Map.of("999999", "Testov")),
+            LanguageMatch.of("volapük\\w*|volapuk", "volJ"),
+            config);
+    var plain = inArea(ad(80, "Asistent obchodu", ZORBEX, "Zorbex Machines s.r.o.", "52000"));
+    var byCode = inArea(ad(81, "Asistent a inženýr", ZORBEX, "Zorbex Machines s.r.o.", "33431"));
+    var technical = inArea(ad(82, "Konstruktér", ZORBEX, "Zorbex Machines s.r.o.", "21111"));
+    var accountant = inArea(ad(83, "Účetní", ZORBEX, "Zorbex Machines s.r.o.", "33111"));
+    var lang =
+        inArea(ad(84, "Obchodník, volapükisch vítán", ZORBEX, "Zorbex Machines s.r.o.", "21111"));
+    var junior = inArea(ad(85, "Absolvent bez praxe", ZORBEX, "Zorbex Machines s.r.o.", "99999"));
+    write(plain, byCode, technical, accountant, lang, junior);
+
+    load();
+
+    assertThat(score("80")).isEqualTo("v2 rule=1 office=true tech=false junior=false tier=3");
+    assertThat(score("81")).isEqualTo("v2 rule=0 office=true tech=false junior=false tier=3");
+    assertThat(score("82")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=9");
+    assertThat(score("83")).isEqualTo("v2 rule=0 office=true tech=false junior=false tier=3");
+    assertThat(score("84")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=1");
+    assertThat(score("85")).isEqualTo("v2 rule=0 office=false tech=false junior=true tier=9");
+
+    assertThat(scalar("select name || ':' || in_area from municipality where code = '999999'"))
+        .isEqualTo("Testov:true");
+    assertThat(count("select count(*) from job_ad where mentions_language is null")).isZero();
+    assertThat(scalar("select mentions_language from job_ad where source_ad_id = '84'"))
+        .isEqualTo("t");
+    assertThat(count("select count(*) from job_list")).isEqualTo(6);
+
+    // a load of the same file changes nothing, and a missing language flag is refilled quietly
+    sql("update job_ad set mentions_language = null");
+    LoadStats again = load();
+    assertThat(again.adsChanged).isZero();
+    assertThat(again.adsNew).isZero();
+    assertThat(count("select count(*) from job_ad where mentions_language is null")).isZero();
+    assertThat(score("84")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=1");
+  }
+
+  @Test
+  void languageFlagsAreRecomputedWithTheCurrentRuleOnEveryLoad() throws Exception {
+    var x = ad(100, "Konzultant volapük", ZORBEX, "Zorbex Machines s.r.o.");
+    var y = ad(101, "Konzultant esperanto", ZORBEX, "Zorbex Machines s.r.o.");
+    write(x, y);
+    load(); // setUp's rule: volapük
+    assertThat(flags()).isEqualTo("100=t:1,101=f:9");
+    String hashes = scalar("select string_agg(content_hash, ',' order by id) from job_ad");
+
+    loader =
+        new JobModelLoader(ds, new Area(Set.of("999999")), LanguageMatch.of("esperant\\w*", ""));
+    LoadStats again = load();
+
+    assertThat(again.adsChanged).isZero();
+    assertThat(again.adsNew).isZero();
+    assertThat(flags()).isEqualTo("100=f:9,101=t:1");
+    assertThat(scalar("select string_agg(content_hash, ',' order by id) from job_ad"))
+        .isEqualTo(hashes);
+
+    // switching the rule off clears every flag
+    loader = new JobModelLoader(ds, new Area(Set.of("999999")), LanguageMatch.off());
+    load();
+    assertThat(flags()).isEqualTo("100=f:9,101=f:9");
+  }
+
+  private String flags() throws SQLException {
+    return scalar(
+        "select string_agg(a.source_ad_id || '=' || substr(a.mentions_language::text, 1, 1)"
+            + " || ':' || s.tier, ',' order by a.source_ad_id) from job_ad a"
+            + " join job_score s on s.job_id = a.job_id");
+  }
+
+  @Test
+  void migrationV4CreatesReviewTableWithItsConstraint() throws Exception {
+    write(inArea(ad(90, "Clerk", ZORBEX, "Zorbex Machines s.r.o.", "33111")));
+    load();
+    String job = adJob("90");
+    sql("insert into job_review (job_id, state, note) values (" + job + ", 'saved', 'x')");
+    assertThat(scalar("select state from job_review where job_id = " + job)).isEqualTo("saved");
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> sql("update job_review set state = 'bogus' where job_id = " + job))
+        .isInstanceOf(SQLException.class);
+    sql("update job_review set state = null where job_id = " + job);
+    assertThat(scalar("select review_state from job_list where job_id = " + job)).isNull();
+    // no configured name: the code stands in
+    assertThat(scalar("select town_name from job_list where job_id = " + job)).isEqualTo("999999");
+  }
+
+  private String score(String portalId) throws SQLException {
+    return scalar(
+        "select 'v' || scorer_version || ' rule=' || rule_score || ' office=' || office_role"
+            + " || ' tech=' || technical || ' junior=' || junior || ' tier=' || tier"
+            + " from job_score where job_id = "
+            + adJob(portalId));
+  }
+
+  private static ObjectNode inArea(ObjectNode ad) {
+    ObjectNode loc = place(ad, "adrprov");
+    workplace(loc, "999999", "Gear Street", "11");
+    return ad;
+  }
+
+  private static ObjectNode ad(long id, String title, String ico, String name, String isco) {
+    ObjectNode a = ad(id, title, ico, name);
+    a.putObject("profeseCzIsco").put("id", "CzIsco/" + isco);
+    return a;
   }
 
   @Test

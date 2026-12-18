@@ -59,6 +59,26 @@ Client, from the PC checkout (token in env `JOBSEARCHER_API_TOKEN` or in its `.e
 `./gradlew :store:run --args="download --url http://<host>:28081 --out <empty dir>"`.
 The direct loader (`ExportMain --jdbc-url ...` over an SSH tunnel to the db) still works.
 
+### Web UI (job seeker)
+Server-rendered Czech pages on the same port: `/` (offers), `/ulozene`, `/odpovezeno`, `/skryte`,
+`/nabidka/<id>`, `/admin` (crawl runs, counts by tier; not linked from the menu) and `/prihlaseni`
+(login). They use a password login, not the bearer token (which does not open them), and
+the API paths stay bearer-only. Settings, all environment variables in `.env`:
+
+| Variable | |
+|---|---|
+| `JOBSEARCHER_UI_PASSWORD` | the login password, at least 12 characters, generate it yourself. Unset or shorter: every UI path answers 503 and the API keeps working |
+| `JOBSEARCHER_UI_COOKIE_SECURE` | `true` only behind HTTPS (Secure flag on the cookies); default `false` for plain LAN http |
+| `JOBSEARCHER_UI_LANGUAGE_NAME` | the preferred language as shown in reason lines and table rows (generic default) |
+| `JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL` | heading of the group of offers that mention it (generic default) |
+| `JOBSEARCHER_UI_APPLY_URL_TEMPLATE` | URL of an ad on the Úřad práce portal, `{id}` = the ad's source id (default in `application.yml`) |
+
+Sessions are `HttpOnly`, `SameSite=Strict`; after 5 failed logins from one address logins are
+refused for a minute; a POST whose `Origin`/`Referer` host differs from the request host is
+rejected. The pages read the `job_list` view (Flyway V4); the rows come from the loader
+(`jobs` module, `ModelValidationMain`), whose private `config/poc.properties` holds the scorer's
+word lists (`score.*`) and the municipality names (`area.municipalityCodeNames`).
+
 ## 5. Backups
 Daily `jobsearcher-<ts>.dump` (custom format) into `backups/`, 14 days kept, healthcheck unhealthy
 when the newest dump is older than 26 h. Dump now: `docker compose exec backup bash /backup/backup.sh --once`.
