@@ -100,10 +100,19 @@ class OffersPageTest extends UiTestBase {
   void everyFilterShowsADropdownArrow() throws Exception {
     String html = page("/");
     assertThat(html).contains("Hledat pozici, firmu…");
-    assertThat(html).contains("Město: <span>všechna</span> ▾");
-    assertThat(html).contains("Práce: <span>kancelářská</span> ▾");
-    assertThat(html).contains("Mzda: libovolná</span> ▾");
-    assertThat(html).contains("Nejlepší shoda</span> ▾");
+    String caret = "<span class=\"caret\"> ▾</span>";
+    assertThat(html).contains("Město: <span>všechna</span>" + caret);
+    assertThat(html).contains("Práce: <span>kancelářská</span>" + caret);
+    assertThat(html).contains("Mzda: libovolná</span>" + caret);
+    assertThat(html).contains("Nejlepší shoda</span>" + caret);
+  }
+
+  @Test
+  void filterButtonCountsTheFiltersThatDifferFromTheDefault() throws Exception {
+    seed.job(Seed.ad().title("Referent obchodu"));
+    assertThat(page("/")).contains(">Filtry</summary>");
+    String html = page("/?prace=vse&razeni=nove&mzda=30000");
+    assertThat(html).contains(">Filtry<span> (3)</span></summary>");
   }
 
   @Test

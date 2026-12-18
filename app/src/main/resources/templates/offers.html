@@ -4,6 +4,7 @@
 <body>
 <header th:replace="~{fragments :: appbar(${tab})}"></header>
 <main>
+<p class="updated-line" th:replace="~{fragments :: updatedline}"></p>
 <form method="get" th:action="@{/}" id="filters" class="filterform">
   <input type="hidden" name="firma" th:if="${f.employer != null}" th:value="${f.employer}">
 
@@ -15,18 +16,21 @@
   <input type="hidden" name="nove" value="1" th:if="${f.onlyNew and !banner}">
 
   <div class="filters">
-    <input type="search" name="q" th:value="${f.query}" placeholder="Hledat pozici, firmu…" aria-label="Hledat pozici, firmu">
+    <input type="search" name="q" th:value="${f.query}" placeholder="Hledat pozici, firmu…" aria-label="Hledat pozici, firmu" enterkeyhint="search">
 
+    <details class="filterbox" open>
+    <summary class="filterbtn">Filtry<span th:if="${filterCount > 0}" th:text="' (' + ${filterCount} + ')'"> (2)</span></summary>
+    <div class="filterbody">
     <details class="dd">
-      <summary>Město: <span th:text="${townLabel}">všechna</span> ▾</summary>
-      <div class="panel">
+      <summary>Město: <span th:text="${townLabel}">všechna</span><span class="caret"> ▾</span></summary>
+      <div class="panel towns">
         <label th:each="t : ${towns}"><input type="checkbox" name="mesto" th:value="${t.key}" th:checked="${f.towns.contains(t.key)}"> <span th:text="${t.value}">Město</span></label>
         <button type="submit">Použít</button>
       </div>
     </details>
 
     <details class="dd">
-      <summary>Práce: <span th:text="${f.allWork} ? 'všechna' : 'kancelářská'">kancelářská</span> ▾</summary>
+      <summary>Práce: <span th:text="${f.allWork} ? 'všechna' : 'kancelářská'">kancelářská</span><span class="caret"> ▾</span></summary>
       <div class="panel">
         <label><input type="radio" name="prace" value="kancelarska" th:checked="${!f.allWork}"> kancelářská</label>
         <label><input type="radio" name="prace" value="vse" th:checked="${f.allWork}"> všechna</label>
@@ -35,7 +39,7 @@
     </details>
 
     <details class="dd">
-      <summary><span th:text="${f.minWage != null} ? 'Mzda od ' + ${minWageShown} : 'Mzda: libovolná'">Mzda: libovolná</span> ▾</summary>
+      <summary><span th:text="${f.minWage != null} ? 'Mzda od ' + ${minWageShown} : 'Mzda: libovolná'">Mzda: libovolná</span><span class="caret"> ▾</span></summary>
       <div class="panel">
         <label>Hrubá měsíční mzda od (Kč)
           <input type="text" inputmode="numeric" name="mzda" th:value="${minWageText}" placeholder="např. 30000"></label>
@@ -44,12 +48,15 @@
     </details>
 
     <details class="dd">
-      <summary><span th:text="${f.newest} ? 'Nejnovější' : 'Nejlepší shoda'">Nejlepší shoda</span> ▾</summary>
+      <summary><span th:text="${f.newest} ? 'Nejnovější' : 'Nejlepší shoda'">Nejlepší shoda</span><span class="caret"> ▾</span></summary>
       <div class="panel">
         <label><input type="radio" name="razeni" value="shoda" th:checked="${!f.newest}"> Nejlepší shoda</label>
         <label><input type="radio" name="razeni" value="nove" th:checked="${f.newest}"> Nejnovější</label>
         <button type="submit">Použít</button>
       </div>
+    </details>
+    <button type="submit" class="applyall">Použít</button>
+    </div>
     </details>
     <button type="submit" class="searchbutton">Hledat</button>
   </div>

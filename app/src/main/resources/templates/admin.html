@@ -3,8 +3,10 @@
 <head th:replace="~{fragments :: head('Správa')}"></head>
 <body>
 <header class="appbar">
-  <a class="brand" th:href="@{/}">Hledání práce</a>
-  <span class="updated">Správa</span>
+  <div class="appbar-inner">
+    <a class="brand" th:href="@{/}">Hledání práce</a>
+    <div class="appbar-right"><span class="pagename">Správa</span></div>
+  </div>
 </header>
 <main>
 <h1 class="pagehead">Import dat</h1>

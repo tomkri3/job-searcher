@@ -37,7 +37,15 @@ class OfferService {
       Integer minWage,
       boolean newest,
       boolean onlyNew,
-      String employer) {}
+      String employer) {
+    /** How many of the four filter panels differ from their default (the "Filtry (2)" button). */
+    int activeFilters() {
+      return (towns.isEmpty() ? 0 : 1)
+          + (allWork ? 1 : 0)
+          + (minWage == null ? 0 : 1)
+          + (newest ? 1 : 0);
+    }
+  }
 
   record Row(
       JobRow job,

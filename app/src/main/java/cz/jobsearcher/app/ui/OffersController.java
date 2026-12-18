@@ -54,6 +54,7 @@ class OffersController {
     frame(model, "nabidky", all, request);
     model.addAttribute("page", page);
     model.addAttribute("f", filter);
+    model.addAttribute("filterCount", filter.activeFilters());
     model.addAttribute("towns", repo.towns());
     model.addAttribute("townLabel", townLabel(selected, repo.towns()));
     model.addAttribute(
