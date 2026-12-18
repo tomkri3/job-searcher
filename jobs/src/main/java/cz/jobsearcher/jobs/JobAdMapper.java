@@ -11,9 +11,7 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -25,13 +23,12 @@ import tools.jackson.databind.node.ObjectNode;
  * text) never leaves this class.
  */
 public final class JobAdMapper {
-  private static final Pattern CHINESE =
-      Pattern.compile("čínsk|čínštin|chinese|mandarin|中文|jazyk/cinj");
-
   private final Area area;
+  private final LanguageMatch language;
 
-  public JobAdMapper(Area area) {
+  public JobAdMapper(Area area, LanguageMatch language) {
     this.area = area;
+    this.language = language;
   }
 
   public JobAdRow map(JsonNode ad) {
@@ -68,12 +65,6 @@ public final class JobAdMapper {
     List<JobAdRow.Location> locations = locations(loc);
     String rawJson = raw.toString();
     String hashInput = rawJson;
-    String searchable =
-        (title == null ? "" : title)
-            + "\n"
-            + (description == null ? "" : description)
-            + "\n"
-            + (languagesJson == null ? "" : languagesJson);
     return new JobAdRow(
         portalId,
         text(ad.path("urlAdresa")),
@@ -100,7 +91,7 @@ public final class JobAdMapper {
         locations,
         sha256(hashInput),
         rawJson,
-        CHINESE.matcher(searchable.toLowerCase(Locale.ROOT)).find());
+        language.matches(title, description, languagesJson));
   }
 
   // ---------------------------------------------------------------- location

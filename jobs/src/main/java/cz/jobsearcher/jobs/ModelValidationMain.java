@@ -41,7 +41,8 @@ public final class ModelValidationMain {
     Area area = Area.load(config, data.resolve("companies/companies.jsonl"));
     System.out.println("area municipality codes: " + area.municipalityCodes().size());
     JobModelLoader.migrate(ds);
-    var loader = new JobModelLoader(ds, area);
+    var language = LanguageMatch.load(config);
+    var loader = new JobModelLoader(ds, area, language);
     int listed = loader.loadAreaList(data.resolve("companies/companies.jsonl"));
     LoadStats stats =
         loader.load(
@@ -52,7 +53,7 @@ public final class ModelValidationMain {
 
     Map<String, Object> metrics;
     try (Connection c = ds.getConnection()) {
-      metrics = new ModelReport(c, stats).build();
+      metrics = new ModelReport(c, stats, language).build();
     }
     metrics.put("area_list_companies_loaded", listed);
     LoadStats again =

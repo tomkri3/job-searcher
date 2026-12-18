@@ -11,9 +11,9 @@ final class ForcedChanges {
     1. wage_from and wage_to are numeric(10,2), not integer. %d ads carry fractional wages
        (hourly rates such as 148.3). An integer column would round them silently, which the
        brief forbids; so the type was widened rather than coerced.
-    2. The mentions_chinese rule also matches the MPSV language code Jazyk/cinJ. The languages
-       json holds codes, not words, so the plain regex over it never matches; 107 ads carry
-       the code (see section 10 for the area numbers).
+    2. The language rule also reads the MPSV language code. The languages json holds codes, not
+       words, so the plain regex over it never matches; the configured codes are matched against
+       it instead (see section 10 for the numbers).
     3. description is stored as null (not an empty string) when nothing is left after the
        privacy scrub.
 

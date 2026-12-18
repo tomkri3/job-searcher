@@ -44,9 +44,9 @@ public final class JobModelLoader {
   private final DataSource ds;
   private final JobAdMapper mapper;
 
-  public JobModelLoader(DataSource ds, Area area) {
+  public JobModelLoader(DataSource ds, Area area, LanguageMatch language) {
     this.ds = ds;
-    this.mapper = new JobAdMapper(area);
+    this.mapper = new JobAdMapper(area, language);
   }
 
   /** Applies the Flyway migrations (V1..V3). */
@@ -381,17 +381,17 @@ public final class JobModelLoader {
       ps.executeBatch();
     }
 
-    // score: only mentions_chinese is filled; it is sticky (or-ed) per job
-    var chinese = new HashMap<String, Boolean>();
-    write.forEach(r -> chinese.merge(r.mergeKey(), r.mentionsChinese(), Boolean::logicalOr));
+    // score: only mentions_language is filled; it is sticky (or-ed) per job
+    var language = new HashMap<String, Boolean>();
+    write.forEach(r -> language.merge(r.mergeKey(), r.mentionsLanguage(), Boolean::logicalOr));
     try (PreparedStatement ps =
         c.prepareStatement(
-            "insert into job_score (job_id, scorer_version, rule_score, mentions_chinese, tier)"
+            "insert into job_score (job_id, scorer_version, rule_score, mentions_language, tier)"
                 + " values (?,?,0,?,?) on conflict (job_id) do update set"
-                + " mentions_chinese = job_score.mentions_chinese or excluded.mentions_chinese,"
-                + " tier = case when job_score.mentions_chinese or excluded.mentions_chinese"
+                + " mentions_language = job_score.mentions_language or excluded.mentions_language,"
+                + " tier = case when job_score.mentions_language or excluded.mentions_language"
                 + " then 1 else 9 end, scored_at = now()")) {
-      for (var e : chinese.entrySet()) {
+      for (var e : language.entrySet()) {
         ps.setLong(1, jobIds.get(e.getKey()));
         ps.setInt(2, SCORER_VERSION);
         ps.setBoolean(3, e.getValue());

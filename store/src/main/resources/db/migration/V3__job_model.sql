@@ -111,7 +111,7 @@ create table job_score (
     scorer_version    integer     not null,
     rule_score        integer     not null default 0,
     llm_verdict       text,
-    mentions_chinese  boolean     not null default false,
+    mentions_language boolean     not null default false,
     office_role       boolean     not null default false,
     junior            boolean     not null default false,
     tier              integer     not null check (tier in (1, 2, 3, 9)),

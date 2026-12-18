@@ -56,7 +56,9 @@ class JobModelLoaderTest {
     ds = d;
     sql("drop schema public cascade; create schema public");
     JobModelLoader.migrate(ds);
-    loader = new JobModelLoader(ds, new Area(Set.of("999999")));
+    loader =
+        new JobModelLoader(
+            ds, new Area(Set.of("999999")), LanguageMatch.of("volapük\\w*|volapuk", "volJ"));
     mpsv = dir.resolve("volna-mista.json");
     res = dir.resolve("res.csv");
     Files.writeString(
@@ -405,28 +407,44 @@ class JobModelLoaderTest {
     assertThat(load().employersAdded).isZero();
   }
 
-  @Test
-  void mentionsChineseFillsTierOnly() throws Exception {
-    var title = ad(60, "Obchodník pro čínský trh", ZORBEX, "Zorbex Machines s.r.o.");
+  private void writeLanguageAds() throws Exception {
+    var title = ad(60, "Obchodník, volapükisch vítán", ZORBEX, "Zorbex Machines s.r.o.");
     var desc = ad(61, "Buyer", ZORBEX, "Zorbex Machines s.r.o.");
-    desc.putObject("upresnujiciInformace").put("cs", "Znalost MANDARIN výhodou");
+    desc.putObject("upresnujiciInformace").put("cs", "Znalost VOLAPUK výhodou");
     var lang = ad(62, "Planner", ZORBEX, "Zorbex Machines s.r.o.");
     lang.putArray("pozadovanaJazykovaZnalost")
         .addObject()
         .put("popis", "good")
         .putObject("jazyk")
-        .put("id", "Jazyk/cinJ");
+        .put("id", "Jazyk/volJ");
     var none = ad(63, "Painter", ZORBEX, "Zorbex Machines s.r.o.");
     write(title, desc, lang, none);
+  }
+
+  @Test
+  void languageMatchFillsTierOnly() throws Exception {
+    writeLanguageAds();
 
     load();
 
-    assertThat(count("select count(*) from job_score where mentions_chinese and tier = 1"))
+    assertThat(count("select count(*) from job_score where mentions_language and tier = 1"))
         .isEqualTo(3);
-    assertThat(count("select count(*) from job_score where not mentions_chinese and tier = 9"))
+    assertThat(count("select count(*) from job_score where not mentions_language and tier = 9"))
         .isEqualTo(1);
     assertThat(scalar("select languages::text from job_ad where source_ad_id = '62'"))
-        .contains("Jazyk/cinJ");
+        .contains("Jazyk/volJ");
+  }
+
+  @Test
+  void languageDetectionIsOffWhenBothKeysAreEmpty() throws Exception {
+    loader = new JobModelLoader(ds, new Area(Set.of("999999")), LanguageMatch.of("", " "));
+    writeLanguageAds();
+
+    load();
+
+    assertThat(LanguageMatch.of(null, "").enabled()).isFalse();
+    assertThat(count("select count(*) from job_score where mentions_language")).isZero();
+    assertThat(count("select count(*) from job_score where tier = 9")).isEqualTo(4);
   }
 
   @Test

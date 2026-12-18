@@ -32,7 +32,7 @@ public record JobAdRow(
     List<Location> locations,
     String contentHash,
     String rawJson,
-    boolean mentionsChinese) {
+    boolean mentionsLanguage) {
 
   /** One workplace of an ad. */
   public record Location(
