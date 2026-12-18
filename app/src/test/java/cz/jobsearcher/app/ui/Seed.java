@@ -242,7 +242,7 @@ final class Seed {
     jdbc.update("update job_ad set cz_isco = ? where id = ?", a.isco, id);
     jdbc.update(
         "insert into job_ad_location (ad_id, ord, municipality_code, address_text, postal_code,"
-            + " in_area) values (?,0,?,?,'73581',true)",
+            + " in_area) values (?,0,?,?,'99901',true)",
         id,
         a.town,
         a.address);
