@@ -1,3 +1,3 @@
 rootProject.name = "job-searcher"
 
-include("crawler", "companies", "websites", "poc", "sources", "store", "app")
+include("crawler", "companies", "websites", "poc", "sources", "store", "jobs", "app")
