@@ -20,11 +20,13 @@ public final class ModelReport {
 
   private final Connection c;
   private final LoadStats stats;
+  private final LanguageMatch language;
   private final Map<String, Object> m = new LinkedHashMap<>();
 
-  public ModelReport(Connection c, LoadStats stats) {
+  public ModelReport(Connection c, LoadStats stats, LanguageMatch language) {
     this.c = c;
     this.stats = stats;
+    this.language = language;
   }
 
   public Map<String, Object> build() throws SQLException {
@@ -49,7 +51,7 @@ public final class ModelReport {
     m.put("7 dates", dates());
     m.put("8 free text", text());
     m.put("9 privacy residuals", privacy());
-    m.put("10 chinese", chinese());
+    m.put("10 preferred language", preferredLanguage());
     m.put("11 load cost", cost());
     return m;
   }
@@ -487,19 +489,24 @@ public final class ModelReport {
     return out;
   }
 
-  private Map<String, Object> chinese() throws SQLException {
+  private Map<String, Object> preferredLanguage() throws SQLException {
     var out = new LinkedHashMap<String, Object>();
     out.put(
         "note",
-        "Regex over title, description and languages json (lower case): čínsk|čínštin|chinese|"
-            + "mandarin|中文, plus the MPSV language code Jazyk/cinJ, which the languages json"
-            + " carries instead of a word.");
+        "Configured rule (score.languagePattern, score.languageCodes): the pattern is matched"
+            + " against the lower-cased title and description, the codes against the languages"
+            + " json, which carries codes instead of words. Enabled: "
+            + language.enabled()
+            + ".");
+    String textMatch = textMatchSql();
+    String codeMatch = codeMatchSql();
     out.put(
-        "jobs_mentions_chinese_all", one("select count(*) from job_score where mentions_chinese"));
+        "jobs_mentions_language_all",
+        one("select count(*) from job_score where mentions_language"));
     out.put(
-        "jobs_mentions_chinese_area",
+        "jobs_mentions_language_area",
         one(
-            "select count(*) from job_score s where s.mentions_chinese and exists (select 1"
+            "select count(*) from job_score s where s.mentions_language and exists (select 1"
                 + " from job_ad a where a.job_id = s.job_id and a."
                 + AREA
                 + ")"));
@@ -510,28 +517,54 @@ public final class ModelReport {
                 + " where a.job_id = job_score.job_id and a."
                 + AREA
                 + ")) as area_jobs from job_score group by 1 order by 1"));
+    out.put("ads_with_language_code_all", one("select count(*) from job_ad a where " + codeMatch));
     out.put(
-        "ads_with_language_code_cinJ_all",
-        one("select count(*) from job_ad where languages::text like '%cinJ%'"));
-    out.put(
-        "ads_with_language_code_cinJ_area",
-        one("select count(*) from job_ad where languages::text like '%cinJ%' and " + AREA));
+        "ads_with_language_code_area",
+        one("select count(*) from job_ad a where " + codeMatch + " and a." + AREA));
     out.put(
         "area_ads_with_text_match_but_no_language_code",
         one(
             "select count(*) from job_ad a where a."
                 + AREA
-                + " and coalesce(a.languages::text, '') not like '%cinJ%' and"
-                + " (lower(a.title) ~ 'čínsk|čínštin|chinese|mandarin|中文' or"
-                + " lower(coalesce(a.description,'')) ~ 'čínsk|čínštin|chinese|mandarin|中文')"));
+                + " and not ("
+                + codeMatch
+                + ") and ("
+                + textMatch
+                + ")"));
     out.put(
-        "area_ad_portalIds_mentioning_chinese",
+        "area_ad_portalIds_mentioning_language",
         examples(
             "select a.source_ad_id from job_ad a join job_score s on s.job_id = a.job_id where"
-                + " s.mentions_chinese and a."
+                + " s.mentions_language and a."
                 + AREA
                 + " order by 1 limit 10"));
     return out;
+  }
+
+  /** SQL condition: the configured pattern matches title or description (false when unset). */
+  private String textMatchSql() {
+    if (language.pattern() == null) {
+      return "false";
+    }
+    String p = quote(language.pattern().pattern());
+    return "lower(a.title) ~* " + p + " or lower(coalesce(a.description,'')) ~* " + p;
+  }
+
+  /** SQL condition: the languages json holds one of the configured codes (false when none). */
+  private String codeMatchSql() {
+    if (language.codes().isEmpty()) {
+      return "false";
+    }
+    return language.codes().stream()
+        .sorted()
+        .map(c ->
+            "lower(coalesce(a.languages::text,'')) like "
+                + quote("%jazyk/" + c.toLowerCase(java.util.Locale.ROOT) + "\"%"))
+        .collect(java.util.stream.Collectors.joining(" or "));
+  }
+
+  private static String quote(String s) {
+    return "'" + s.replace("'", "''") + "'";
   }
 
   private Map<String, Object> cost() throws SQLException {
