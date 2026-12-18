@@ -10,4 +10,6 @@ public record AresSubject(
     String municipalityCode,
     String ruianAddressCode,
     String legalFormCode,
-    boolean active) {}
+    boolean active,
+    String municipalityName,
+    String postalCode) {}

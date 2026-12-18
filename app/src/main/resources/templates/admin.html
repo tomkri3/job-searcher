@@ -7,23 +7,35 @@
   <span class="updated">Správa</span>
 </header>
 <main>
+<h1 class="pagehead">Import dat</h1>
+<p class="notice" th:if="${notice != null}" th:text="${notice}" role="status">Zpráva</p>
+<form method="post" th:action="@{/admin/import}">
+  <button type="submit" class="primary" th:disabled="${!importEnabled or importRunning}">Spustit import teď</button>
+  <span th:if="${!importEnabled}">Import je vypnutý (JOBSEARCHER_IMPORT_ENABLED).</span>
+  <span th:if="${importEnabled and importRunning}">Import právě běží.</span>
+</form>
 <h1 class="pagehead">Posledních 30 běhů sběru</h1>
 <div class="tablewrap">
 <table class="plain">
-  <thead><tr><th>Zdroj</th><th>Začátek</th><th>Konec</th><th>Stav</th><th>Viděno</th><th>Nové</th><th>Změněné</th><th>Uzavřené</th><th>Chyba</th></tr></thead>
+  <thead><tr><th>Zdroj</th><th>Spuštěno</th><th>Začátek</th><th>Konec</th><th>Stav</th><th>Beze změny (304)</th><th>Požadavky MPSV</th><th>Viděno</th><th>Nové</th><th>Změněné</th><th>Uzavřené</th><th>Dotazy ARES</th><th>Chyby ARES</th><th>Chyba</th></tr></thead>
   <tbody>
     <tr th:each="r : ${runs}">
       <td th:text="${r.run.source}">mpsv</td>
+      <td th:text="${r.run.triggeredBy}">schedule</td>
       <td th:text="${r.started}">1. 1. 2026 10:00</td>
       <td th:text="${r.finished}">1. 1. 2026 10:05</td>
       <td th:text="${r.run.status}">ok</td>
+      <td th:text="${r.run.unchanged} ? 'ano' : ''">ano</td>
+      <td class="num" th:text="${r.run.httpRequests}">1</td>
       <td class="num" th:text="${r.run.seen}">0</td>
       <td class="num" th:text="${r.run.added}">0</td>
       <td class="num" th:text="${r.run.changed}">0</td>
       <td class="num" th:text="${r.run.closed}">0</td>
+      <td class="num" th:text="${r.run.aresLookups}">0</td>
+      <td class="num" th:text="${r.run.aresErrors}">0</td>
       <td th:text="${r.run.error}"></td>
     </tr>
-    <tr th:if="${runs.isEmpty()}"><td colspan="9">Zatím žádný běh.</td></tr>
+    <tr th:if="${runs.isEmpty()}"><td colspan="14">Zatím žádný běh.</td></tr>
   </tbody>
 </table>
 </div>
