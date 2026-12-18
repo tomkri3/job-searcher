@@ -21,14 +21,14 @@
       <a th:href="@{/skryte}" th:classappend="${tab == 'skryte'} ? 'active'" th:attr="aria-current=${tab == 'skryte'} ? 'page'">Skryté (<span th:text="${counts.hidden}">0</span>)</a>
     </nav>
     <div class="appbar-right">
-      <span class="updated" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></span>
+      <span class="updated" th:if="${updated != null}">Nabídky z Úřadu práce a pracovních portálů, aktualizováno <span th:text="${updated}">18. 12.</span></span>
       <form class="inline" method="post" th:action="@{/odhlaseni}"><button type="submit" class="linkbutton">Odhlásit</button></form>
     </div>
   </div>
 </header>
 
 <!-- The "updated" line shown in the page on phones (the app bar carries it on wider screens) -->
-<p class="updated-line" th:fragment="updatedline" th:if="${updated != null}">Nabídky z Úřadu práce, aktualizováno <span th:text="${updated}">18. 12.</span></p>
+<p class="updated-line" th:fragment="updatedline" th:if="${updated != null}">Nabídky z Úřadu práce a pracovních portálů, aktualizováno <span th:text="${updated}">18. 12.</span></p>
 
 <!-- One offer row. r = OfferService.Row, back = address to return to, restore = show "Vrátit" -->
 <li class="offer" th:fragment="row(r, back, restore)">
