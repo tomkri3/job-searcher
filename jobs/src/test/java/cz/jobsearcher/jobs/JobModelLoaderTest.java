@@ -335,7 +335,7 @@ class JobModelLoaderTest {
             scalar(
                 "select j.merge_key from job j join job_ad a on a.job_id = j.id"
                     + " where a.source_ad_id = '33'"))
-        .isEqualTo("|operator|999999");
+        .isEqualTo("x:33|operator|999999"); // no IČO and no employer name: the key stays unique
     assertThat(st.adsWithoutEmployerIco).isEqualTo(1);
   }
 
@@ -585,7 +585,9 @@ class JobModelLoaderTest {
     write(ad(70, "Welder", ZORBEX, "Zorbex Machines s.r.o."));
     LoadStats st = load();
     assertThat(scalar("select string_agg(code || ':' || kind, ',' order by code) from source"))
-        .isEqualTo("careers_page:careers_page,mpsv:open_data");
+        .isEqualTo(
+            "careers_page:careers_page,dobraprace:job_board,easyprace:job_board,"
+                + "jenprace:job_board,mpsv:open_data");
     assertThat(
             scalar(
                 "select status || ':' || ads_seen || ':' || ads_new || ':' || http_requests"

@@ -1,5 +1,6 @@
 package cz.jobsearcher.app.imports;
 
+import cz.jobsearcher.boards.BoardReader;
 import cz.jobsearcher.companies.AresClient;
 import cz.jobsearcher.jobs.Area;
 import cz.jobsearcher.jobs.AresEmployerResolver;
@@ -18,10 +19,15 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.sql.DataSource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -62,11 +68,21 @@ public class ImportService {
   private final CrawlRunLog runs;
   private final AtomicBoolean running = new AtomicBoolean();
 
+  private final Map<String, BoardReader> readers = new LinkedHashMap<>();
+
+  /** Without board readers: only the MPSV import. */
   public ImportService(DataSource ds, ImportProperties props, Clock clock) {
+    this(ds, props, clock, List.of());
+  }
+
+  @Autowired
+  public ImportService(
+      DataSource ds, ImportProperties props, Clock clock, List<BoardReader> boardReaders) {
     this.ds = ds;
     this.props = props;
     this.clock = clock;
     this.runs = new CrawlRunLog(ds);
+    boardReaders.forEach(r -> readers.put(r.sourceCode(), r));
   }
 
   public boolean enabled() {
@@ -148,7 +164,27 @@ public class ImportService {
     }
   }
 
+  /** The MPSV step, then every enabled board, then the scorer once. */
   private Outcome runLocked(Path cfg, String trigger) throws SQLException {
+    Outcome mpsv = runMpsv(cfg, trigger);
+    boolean boardsChanged = false;
+    try {
+      boardsChanged = new BoardRuns(ds, props, clock, readers).runAll(cfg, trigger);
+    } catch (RuntimeException | Error e) {
+      LOG.error("the board runs failed", e);
+    }
+    if (mpsv.status() == Status.LOADED || boardsChanged) {
+      try {
+        new JobModelLoader(ds, new Area(Set.of()), LanguageMatch.load(cfg), ScoringConfig.load(cfg))
+            .scoreOpenJobs();
+      } catch (SQLException | RuntimeException e) {
+        LOG.error("scoring failed", e);
+      }
+    }
+    return mpsv;
+  }
+
+  private Outcome runMpsv(Path cfg, String trigger) throws SQLException {
     long runId = runs.start(trigger);
     int requests = 0;
     Path file = null;
@@ -199,6 +235,7 @@ public class ImportService {
       LoadStats stats =
           new JobModelLoader(ds, area, language, scoring)
               .scope(JobModelLoader.Scope.AREA)
+              .scoreAfterLoad(false)
               .employerResolver(resolver)
               .loadInto(file, result.lastModified(), runId);
       runs.finish(runId, "ok", null, false, result.etag(), result.lastModified(), requests, stats);

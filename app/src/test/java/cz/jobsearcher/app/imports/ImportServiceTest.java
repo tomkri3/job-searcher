@@ -9,6 +9,11 @@ import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import cz.jobsearcher.app.imports.ImportService.Status;
+import cz.jobsearcher.boards.BoardAd;
+import cz.jobsearcher.boards.BoardContext;
+import cz.jobsearcher.boards.BoardLocation;
+import cz.jobsearcher.boards.BoardReadResult;
+import cz.jobsearcher.boards.BoardReader;
 import cz.jobsearcher.store.DataExporter;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -22,6 +27,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -36,6 +42,7 @@ import org.postgresql.ds.PGSimpleDataSource;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * One import run end to end against local stubs of MPSV and ARES (no real network), a PostGIS
@@ -175,6 +182,11 @@ class ImportServiceTest {
   }
 
   ImportService service(boolean enabled, String privateConfig, long maxBytes) {
+    return service(enabled, privateConfig, maxBytes, List.of());
+  }
+
+  ImportService service(
+      boolean enabled, String privateConfig, long maxBytes, List<BoardReader> readers) {
     var props =
         new ImportProperties(
             enabled,
@@ -190,7 +202,7 @@ class ImportServiceTest {
             300,
             Duration.ofMillis(5),
             Duration.ofDays(7));
-    return new ImportService(ds, props, Clock.systemUTC());
+    return new ImportService(ds, props, Clock.systemUTC(), readers);
   }
 
   ImportService service() {
@@ -386,6 +398,134 @@ class ImportServiceTest {
     try (Stream<Path> files = Files.list(tmp)) {
       assertThat(files).isEmpty();
     }
+  }
+
+  // ---------------------------------------------------------------- boards
+
+  static BoardAd boardAd(String id, String title, String town) {
+    return new BoardAd(
+        id,
+        "https://jobs.example.test/ad/" + id,
+        title,
+        "Zorbex s.r.o.",
+        null,
+        "Plain text.",
+        List.of(new BoardLocation(town, null, null)),
+        null,
+        null,
+        null,
+        List.of(),
+        null,
+        null,
+        JsonMapper.builder().build().createObjectNode());
+  }
+
+  static BoardReader reader(String code, ThrowingRead read) {
+    return new BoardReader() {
+      @Override
+      public String sourceCode() {
+        return code;
+      }
+
+      @Override
+      public BoardReadResult read(BoardContext ctx) throws IOException, InterruptedException {
+        return read.read(ctx);
+      }
+    };
+  }
+
+  interface ThrowingRead {
+    BoardReadResult read(BoardContext ctx) throws IOException, InterruptedException;
+  }
+
+  ImportService serviceWith(List<BoardReader> readers) {
+    return service(true, privateConfigFile.toString(), 1_000_000, readers);
+  }
+
+  void enableBoards(String enabled) throws IOException {
+    Files.writeString(
+        privateConfigFile,
+        Files.readString(privateConfigFile)
+            + "boards.enabled="
+            + enabled
+            + "\nboards.jenprace.listingUrls=https://jobs.example.test/l?page={page}\n"
+            + "boards.easyprace.listingUrls=https://jobs.example.test/e?page={page}\n"
+            + "boards.dobraprace.listingUrls=https://jobs.example.test/d?page={page}\n",
+        StandardCharsets.UTF_8);
+  }
+
+  @Test
+  void enabledBoardsRunAfterMpsvEachInItsOwnRun_aFailingBoardDoesNotStopTheNext() throws Exception {
+    enableBoards("jenprace,easyprace,dobraprace");
+    var seenContext = new java.util.concurrent.atomic.AtomicReference<BoardContext>();
+    var readers =
+        List.of(
+            reader(
+                "jenprace",
+                ctx -> {
+                  seenContext.set(ctx);
+                  return new BoardReadResult(
+                      List.of(boardAd("j1", "Packer", "Testov - Střed")),
+                      java.util.Set.of("j1", "j2"),
+                      java.util.Set.of(),
+                      true,
+                      2,
+                      1,
+                      List.of("one warning"));
+                }),
+            reader(
+                "easyprace",
+                ctx -> {
+                  throw new IOException("boom");
+                }));
+    // dobraprace is enabled but has no reader: skipped with a warning
+    var out = serviceWith(readers).run("schedule");
+
+    assertThat(out.status()).isEqualTo(Status.LOADED);
+    assertThat(seenContext.get().listingUrls())
+        .containsExactly("https://jobs.example.test/l?page={page}");
+    assertThat(seenContext.get().maxListingPages()).isEqualTo(30);
+    assertThat(seenContext.get().maxDetails()).isEqualTo(300);
+    assertThat(seenContext.get().localityInArea().test("Testov - Střed")).isTrue();
+    assertThat(seenContext.get().localityInArea().test("Celá ČR")).isFalse();
+    assertThat(
+            scalar(
+                "select status || '|' || ads_seen || '|' || ads_new || '|' || complete || '|' ||"
+                    + " http_requests || '|' || coalesce(error, '') from crawl_run"
+                    + " where source_code = 'jenprace'"))
+        .startsWith("ok|2|1|true|0|1 warning(s): one warning");
+    assertThat(
+            scalar(
+                "select status || '|' || complete || '|' || error from crawl_run"
+                    + " where source_code = 'easyprace'"))
+        .startsWith("failed|false|java.io.IOException: boom");
+    assertThat(count("select count(*) from crawl_run where source_code = 'dobraprace'")).isZero();
+    assertThat(count("select count(*) from job_ad where source_code = 'jenprace'")).isEqualTo(1);
+    // the scorer ran once for everything: every open job has a score
+    assertThat(count("select count(*) from job_score")).isEqualTo(3);
+  }
+
+  @Test
+  void boardsRunEvenWhenMpsvAnswers304_andNoKeysMeansNoBoardRuns() throws Exception {
+    var plain = serviceWith(List.of(reader("jenprace", ctx -> null)));
+    assertThat(plain.run("schedule").status()).isEqualTo(Status.LOADED);
+    assertThat(count("select count(*) from crawl_run where source_code <> 'mpsv'")).isZero();
+
+    enableBoards("jenprace");
+    var empty =
+        new BoardReadResult(
+            List.of(boardAd("j1", "Packer", "Testov")),
+            java.util.Set.of("j1"),
+            java.util.Set.of(),
+            false,
+            1,
+            1,
+            List.of());
+    var svc = serviceWith(List.of(reader("jenprace", ctx -> empty)));
+    assertThat(svc.run("schedule").status()).isEqualTo(Status.UNCHANGED);
+    assertThat(count("select count(*) from job_ad where source_code = 'jenprace'")).isEqualTo(1);
+    assertThat(scalar("select complete from crawl_run where source_code = 'jenprace'"))
+        .isEqualTo("f");
   }
 
   // ---------------------------------------------------------------- jdbc

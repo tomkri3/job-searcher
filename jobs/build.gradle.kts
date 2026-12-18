@@ -6,6 +6,8 @@ description = "Phase 2 job-ad model: MPSV open-data parser, mapper, idempotent l
 
 dependencies {
     api(project(":store"))
+    api(project(":boards"))
+    api(project(":crawler"))
     implementation("tools.jackson.core:jackson-databind:3.1.8")
     implementation("org.flywaydb:flyway-core:13.15.0")
     implementation("org.flywaydb:flyway-database-postgresql:13.15.0")

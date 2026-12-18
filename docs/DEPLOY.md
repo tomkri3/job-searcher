@@ -116,6 +116,27 @@ overlap. A run killed with the container is closed as failed by the next run. Th
 shows for each run: trigger, status, unchanged (304), MPSV requests, seen, new, changed, closed,
 ARES lookups and errors, and the error text.
 
+### Job boards
+Besides the MPSV file the nightly run can read job boards (jenprace.cz, easy-prace.cz,
+dobraprace.cz). Nothing is read unless the private file says so: a deploy without these keys
+behaves exactly as before. Keys (see `config/poc.example.properties`):
+
+- `boards.enabled`: comma list of source codes (`jenprace`, `easyprace`, `dobraprace`); empty or
+  missing means none.
+- `boards.<code>.listingUrls`: comma-separated listing URLs, each containing `{page}`. They name the
+  area, so they live only in the private file.
+- `boards.<code>.maxListingPages` (30), `maxDetails` (300), `maxRequests` (400): per-run limits;
+  `minIntervalMs`: pause between requests to the board (jenprace 1000, easyprace 1500, dobraprace
+  5000).
+
+Each enabled board runs after the MPSV step in its own `crawl_run` row (`/admin`: source, requests,
+seen/new/closed); a failing board is recorded and the next one still runs. The scorer runs once at
+the end. robots.txt is obeyed, the User-Agent is the generic default, and a 403/429, a challenge
+page or a used-up request budget ends that board's run early (the sweep is then not complete). An
+ad is closed when its page answers 404/410, or when it is missing from two complete sweeps in a
+row. An employer is matched to the MPSV data by the IČO the ad shows, else by its unique name;
+jobs without a known IČO are merged by employer name, title and town.
+
 ## 5. Backups
 Daily `jobsearcher-<ts>.dump` (custom format) into `backups/`, 14 days kept, healthcheck unhealthy
 when the newest dump is older than 26 h. Dump now: `docker compose exec backup bash /backup/backup.sh --once`.

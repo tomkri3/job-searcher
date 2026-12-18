@@ -45,7 +45,8 @@ class DetailService {
       String companyName,
       String companySeat,
       String companyUrl,
-      List<Link> otherJobs) {}
+      List<Link> otherJobs,
+      List<Link> otherSources) {}
 
   private final JobRepository repo;
   private final OfferService offers;
@@ -193,9 +194,7 @@ class DetailService {
         new Detail(
             job,
             applyUrl(newest),
-            "Otevře inzerát z "
-                + Czech.shortDate(newest.postedAt())
-                + " na portálu Úřadu práce, kde je i kontakt na firmu",
+            applyNote(newest),
             chips,
             "saved".equals(job.reviewState()),
             "applied".equals(job.reviewState()),
@@ -213,10 +212,40 @@ class DetailService {
             companyName,
             seat,
             companyUrl,
-            others));
+            others,
+            otherSources(ads)));
+  }
+
+  private static final String MPSV = "mpsv";
+
+  private static String applyNote(Listing newest) {
+    if (MPSV.equals(newest.sourceCode())) {
+      return "Otevře inzerát z "
+          + Czech.shortDate(newest.postedAt())
+          + " na portálu Úřadu práce, kde je i kontakt na firmu";
+    }
+    return "Otevře inzerát na " + newest.sourceName() + ", kde je i kontakt na firmu.";
+  }
+
+  /** One link per other source with an open ad of the job (its newest ad there). */
+  private List<Link> otherSources(List<Listing> ads) {
+    Listing newest = ads.get(0);
+    var seen = new java.util.LinkedHashMap<String, Listing>();
+    for (Listing a : ads) {
+      if (!a.sourceCode().equals(newest.sourceCode())) {
+        seen.putIfAbsent(a.sourceCode(), a);
+      }
+    }
+    return seen.values().stream()
+        .map(
+            a -> new Link(MPSV.equals(a.sourceCode()) ? "Úřad práce" : a.sourceName(), applyUrl(a)))
+        .toList();
   }
 
   String applyUrl(Listing ad) {
+    if (!MPSV.equals(ad.sourceCode()) && ad.url() != null && !ad.url().isBlank()) {
+      return ad.url();
+    }
     return ui.applyUrlTemplate()
         .replace("{id}", URLEncoder.encode(ad.sourceAdId(), StandardCharsets.UTF_8));
   }
