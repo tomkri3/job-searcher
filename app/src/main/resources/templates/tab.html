@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head(${heading})}"></head>
+<body>
+<header th:replace="~{fragments :: appbar(${tab})}"></header>
+<main>
+<h1 class="pagehead" th:text="${heading}">Uložené nabídky</h1>
+<ul class="offers">
+  <th:block th:each="r : ${rows}"><li th:replace="~{fragments :: row(${r}, ${back}, ${restore})}"></li></th:block>
+</ul>
+<p class="empty" th:if="${rows.isEmpty()}">Zatím tu nic není.</p>
+</main>
+</body>
+</html>

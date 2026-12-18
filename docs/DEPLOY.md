@@ -59,6 +59,63 @@ Client, from the PC checkout (token in env `JOBSEARCHER_API_TOKEN` or in its `.e
 `./gradlew :store:run --args="download --url http://<host>:28081 --out <empty dir>"`.
 The direct loader (`ExportMain --jdbc-url ...` over an SSH tunnel to the db) still works.
 
+### Web UI (job seeker)
+Server-rendered Czech pages on the same port: `/` (offers), `/ulozene`, `/odpovezeno`, `/skryte`,
+`/nabidka/<id>`, `/admin` (crawl runs, counts by tier; not linked from the menu) and `/prihlaseni`
+(login). They use a password login, not the bearer token (which does not open them), and
+the API paths stay bearer-only. Settings, all environment variables in `.env`:
+
+| Variable | |
+|---|---|
+| `JOBSEARCHER_UI_PASSWORD` | the login password, at least 12 characters, generate it yourself. Unset or shorter: every UI path answers 503 and the API keeps working |
+| `JOBSEARCHER_UI_COOKIE_SECURE` | `true` only behind HTTPS (Secure flag on the cookies); default `false` for plain LAN http |
+| `JOBSEARCHER_UI_LANGUAGE_NAME` | the preferred language as shown in reason lines and table rows (generic default) |
+| `JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL` | heading of the group of offers that mention it (generic default) |
+| `JOBSEARCHER_UI_APPLY_URL_TEMPLATE` | URL of an ad on the Úřad práce portal, `{id}` = the ad's source id (default in `application.yml`) |
+
+Sessions are `HttpOnly`, `SameSite=Strict`; after 5 failed logins from one address logins are
+refused for a minute; a POST whose `Origin`/`Referer` host differs from the request host is
+rejected. The pages read the `job_list` view (Flyway V4); the rows come from the loader
+(`jobs` module, `ModelValidationMain`), whose private `config/poc.properties` holds the scorer's
+word lists (`score.*`) and the municipality names (`area.municipalityCodeNames`).
+
+### Nightly import
+The app keeps the job tables current by itself: every night it downloads the MPSV open-data file
+(about 182 MB, one request, conditional), loads the ads with a workplace in the area, looks up
+unknown employers in ARES and runs the scorer. Nothing is done unless it is switched on.
+
+1. **Private file.** The area list comes from the database (`company` rows with `origin =
+   'area_list'`, from the uploaded bundle). The rest is private configuration, the same keys as
+   `config/poc.example.properties`: `area.municipalityCodes`, `area.municipalityCodeNames`,
+   `score.*` and the language rule. Put the file on the server, outside the clone, mode 600, owned
+   by the uid of the container user (10001): `sudo install -m 600 -o 10001 -g 10001 private.properties
+   /home/<user>/job-searcher/private.properties`.
+2. **`.env`:** `JOBSEARCHER_IMPORT_ENABLED=true` and `JOBSEARCHER_PRIVATE_CONFIG_FILE=<that absolute
+   path>`; optionally `JOBSEARCHER_IMPORT_CRON` (default `0 30 4 * * *`, Europe/Prague). Compose
+   mounts the file read-only at `/config/private.properties` and passes the path to the app as
+   `JOBSEARCHER_PRIVATE_CONFIG`. Without the file the app starts and the import logs
+   `JOBSEARCHER_PRIVATE_CONFIG is not set: the import refuses to run`. Then
+   `docker compose up -d`.
+3. **First run by hand:** log in, open `/admin`, press "Spustit import teď" (the same code path as
+   the schedule, in the background; the result is a new row in the runs table). Do it once before
+   relying on the night run. The data upload of section 4 must have happened first (it provides
+   the area list).
+
+What a run costs. The first run (no stored ETag) downloads the whole file once (182 MB, streamed
+to a temp file in the container and deleted afterwards; 1 GB cap), loads the area ads and looks up
+at most 300 unknown employers in ARES, one per second (about 5 minutes); the rest of the unknown
+employers wait for the next nights, their ads are loaded at once with a placeholder employer that a
+later run fills in. A night with no new file costs one request that gets `304 Not Modified`:
+nothing is loaded or scored, and the runs table shows it as "Beze změny (304)". A 5xx or I/O error
+is retried once after two minutes; a run never makes more than two requests to MPSV. A change of
+the private file does not trigger a reload by itself (a 304 skips the load); it applies at the next
+changed file.
+
+Only one run can be active (a Postgres advisory lock), so a manual and a scheduled run never
+overlap. A run killed with the container is closed as failed by the next run. The `/admin` table
+shows for each run: trigger, status, unchanged (304), MPSV requests, seen, new, changed, closed,
+ARES lookups and errors, and the error text.
+
 ## 5. Backups
 Daily `jobsearcher-<ts>.dump` (custom format) into `backups/`, 14 days kept, healthcheck unhealthy
 when the newest dump is older than 26 h. Dump now: `docker compose exec backup bash /backup/backup.sh --once`.
@@ -74,4 +131,4 @@ upgrade needs a dump and restore into a new data directory; do not just change t
 `app/`, `store/`, `companies/`, the Gradle files, the Dockerfile, `.dockerignore` or the workflow,
 and pushes `ghcr.io/tomkri3/job-searcher:latest` and `:sha-<short>` (linux/amd64, only the automatic
 `GITHUB_TOKEN`). Make the package public once (Packages > job-searcher > Package settings), or
-`docker login ghcr.io` on the host. Memory limits: app 768m, db 768m, backup 128m.
+`docker login ghcr.io` on the host. Memory limits: app 768m, db 768m, backup 128m. The image also builds the `jobs` module (the nightly import).

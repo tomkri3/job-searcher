@@ -9,6 +9,7 @@ on:
       - "app/**"
       - "store/**"
       - "companies/**"
+      - "jobs/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - "gradle.properties"

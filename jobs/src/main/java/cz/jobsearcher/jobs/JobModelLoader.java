@@ -1,11 +1,8 @@
 package cz.jobsearcher.jobs;
 
 import cz.jobsearcher.companies.Company;
-import cz.jobsearcher.companies.CompanyFilter;
 import cz.jobsearcher.companies.CompanyListFile;
-import cz.jobsearcher.companies.ResReader;
 import cz.jobsearcher.store.DataExporter;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -22,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
 import org.postgresql.util.PSQLException;
@@ -38,18 +36,75 @@ public final class JobModelLoader {
   private static final Logger LOG = LoggerFactory.getLogger(JobModelLoader.class);
   private static final String SOURCE = "mpsv";
   private static final int CHUNK = 1000;
-  private static final int SCORER_VERSION = 1;
+  private static final int SCORER_VERSION = RuleScorer.VERSION;
   private static final Pattern ICO = Pattern.compile("[0-9]{8}");
 
   private final DataSource ds;
   private final JobAdMapper mapper;
+  private final Area area;
+  private final JobScorer scorer;
+  private Scope scope = Scope.ALL;
+  private EmployerResolver resolver;
 
-  public JobModelLoader(DataSource ds, Area area, LanguageMatch language) {
-    this.ds = ds;
-    this.mapper = new JobAdMapper(area, language);
+  /** Which ads of the file are stored. */
+  public enum Scope {
+    /** Every ad (model validation on a PC). */
+    ALL,
+    /** Only ads with at least one workplace in the area; stored ads that fell out are closed. */
+    AREA
   }
 
-  /** Applies the Flyway migrations (V1..V3). */
+  public JobModelLoader(DataSource ds, Area area, LanguageMatch language) {
+    this(ds, area, language, ScoringConfig.empty());
+  }
+
+  public JobModelLoader(DataSource ds, Area area, LanguageMatch language, ScoringConfig scoring) {
+    this.ds = ds;
+    this.area = area;
+    this.mapper = new JobAdMapper(area, language);
+    this.scorer = new JobScorer(scoring, language);
+  }
+
+  /** The scope of the next loads (default {@link Scope#ALL}). */
+  public JobModelLoader scope(Scope scope) {
+    this.scope = scope;
+    return this;
+  }
+
+  /** How unknown employers are resolved; default none (the ad is rejected by the foreign key). */
+  public JobModelLoader employerResolver(EmployerResolver resolver) {
+    this.resolver = resolver;
+    return this;
+  }
+
+  /** Upserts the area's municipality names (code as the name when none is configured). */
+  void syncMunicipalities(Connection c) throws SQLException {
+    try (PreparedStatement ps =
+        c.prepareStatement(
+            "insert into municipality (code, name, in_area) values (?,?,true)"
+                + " on conflict (code) do update set name = excluded.name, in_area = true")) {
+      for (String code : area.municipalityCodes()) {
+        String name = area.municipalityNames().get(code);
+        if (name == null) {
+          LOG.warn(
+              "no display name for area municipality {}; set area.municipalityCodeNames", code);
+          name = code;
+        }
+        ps.setString(1, code);
+        ps.setString(2, name);
+        ps.addBatch();
+      }
+      ps.executeBatch();
+    }
+    try (PreparedStatement ps =
+        c.prepareStatement("update municipality set in_area = false where code <> all(?)")) {
+      ps.setArray(1, c.createArrayOf("text", area.municipalityCodes().toArray()));
+      ps.executeUpdate();
+    }
+    c.commit();
+  }
+
+  /** Applies the Flyway migrations. */
   public static void migrate(DataSource ds) {
     DataExporter.migrate(ds);
   }
@@ -66,43 +121,54 @@ public final class JobModelLoader {
   }
 
   /**
-   * Loads one MPSV file as one crawl run.
+   * Loads one MPSV file as one crawl run, taking unknown employers from a local RES CSV (the
+   * resolver set by {@link #employerResolver} is not used).
    *
    * @param resCsv the ČSÚ register; employers named by ads and missing from {@code company} are
    *     taken from it as {@code job_ad_employer}. May be null or missing.
    */
   public LoadStats load(Path mpsvFile, Instant sourceLastModified, Path resCsv)
       throws SQLException {
+    var saved = resolver;
+    resolver = new ResEmployerResolver(ds, resCsv);
+    try {
+      return loadInto(mpsvFile, sourceLastModified, null);
+    } finally {
+      resolver = saved;
+    }
+  }
+
+  /**
+   * Loads one MPSV file with the configured scope and employer resolver.
+   *
+   * @param existingRun a {@code crawl_run} the caller opened; the loader fills in its counters and
+   *     status instead of opening one. Null: the loader opens its own.
+   */
+  public LoadStats loadInto(Path mpsvFile, Instant sourceLastModified, Long existingRun)
+      throws SQLException {
     long t0 = System.nanoTime();
     var stats = new LoadStats();
-
-    // pass 1: the employers the ads name
-    Set<String> icos = new HashSet<>();
-    MpsvParser.parse(
-        mpsvFile,
-        ad -> {
-          String ico = ad.path("zamestnavatel").path("ico").asString(null);
-          if (ico != null && ICO.matcher(ico).matches()) {
-            icos.add(ico);
-          }
-        });
-    Map<String, Company> res = new HashMap<>();
-    if (resCsv != null && Files.isRegularFile(resCsv)) {
-      Set<String> unknown = unknownCompanies(icos);
-      ResReader.read(
-          resCsv,
-          new CompanyFilter(Set.of(), Set.of(), Set.of(), 0, true, false),
-          c -> {
-            if (unknown.contains(c.ico())) {
-              res.putIfAbsent(c.ico(), c);
-            }
-          });
-      LOG.info("RES: {} of {} unknown employers found", res.size(), unknown.size());
+    if (existingRun != null) {
+      stats.runId = existingRun;
+      runId = existingRun;
     }
+    boolean ownRun = existingRun == null;
 
+    // pass 1: the employers the ads to be stored name, then resolve the unknown ones
+    if (resolver != null) {
+      try {
+        resolver.resolve(unknownEmployers(mpsvFile), stats);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new IllegalStateException("interrupted while resolving employers", e);
+      }
+    }
     try (Connection c = ds.getConnection()) {
       c.setAutoCommit(false);
-      stats.runId = startRun(c, sourceLastModified);
+      syncMunicipalities(c);
+      if (ownRun) {
+        stats.runId = startRun(c, sourceLastModified);
+      }
       boolean ok = false;
       try {
         var chunk = new ArrayList<JobAdRow>(CHUNK);
@@ -117,18 +183,28 @@ public final class JobModelLoader {
                 stats.reject("mapping: " + e.field(), e.portalId());
                 return;
               }
+              if (!inScope(row)) {
+                stats.adsOutOfScope++;
+                return;
+              }
               chunk.add(row);
               if (chunk.size() >= CHUNK) {
                 try {
-                  flush(c, chunk, res, stats);
+                  flush(c, chunk, stats);
                 } catch (SQLException e) {
                   throw new IllegalStateException(e);
                 }
                 chunk.clear();
               }
             });
-        flush(c, chunk, res, stats);
+        flush(c, chunk, stats);
+        if (stats.adsSeen == 0) {
+          // an empty or wrong file must not close every ad
+          throw new IllegalStateException("the file holds no ads (polozky is empty or missing)");
+        }
         closeMissing(c, stats);
+        scorer.scoreOpenJobs(c);
+        c.commit();
         finishRun(c, stats, "ok", null);
         ok = true;
       } finally {
@@ -144,8 +220,7 @@ public final class JobModelLoader {
 
   // ---------------------------------------------------------------- chunk
 
-  private void flush(Connection c, List<JobAdRow> chunk, Map<String, Company> res, LoadStats stats)
-      throws SQLException {
+  private void flush(Connection c, List<JobAdRow> chunk, LoadStats stats) throws SQLException {
     if (chunk.isEmpty()) {
       return;
     }
@@ -157,7 +232,7 @@ public final class JobModelLoader {
       }
     }
     List<JobAdRow> rows = List.copyOf(byId.values());
-    ensureEmployers(c, rows, res, stats);
+    ensureEmployers(c, rows, stats);
     c.commit();
     for (JobAdRow r : rows) {
       if (r.employerIco() == null) {
@@ -284,8 +359,9 @@ public final class JobModelLoader {
         insert into job_ad (source_code, source_ad_id, job_id, url, title, employer_ico,
           employer_name, cz_isco, places_count, wage_from, wage_to, wage_unit, hours_per_week,
           shift, education_min, employment_types, languages, description, posted_at, changed_at,
-          valid_until, start_date, location_kind, first_seen_run, last_seen_run, content_hash, raw)
-        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?::jsonb)
+          valid_until, start_date, location_kind, first_seen_run, last_seen_run, content_hash, raw,
+          mentions_language)
+        values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?,?,?,?,?,?,?::jsonb,?)
         on conflict (source_code, source_ad_id) do update set job_id = excluded.job_id,
           url = excluded.url, title = excluded.title, employer_ico = excluded.employer_ico,
           employer_name = excluded.employer_name, cz_isco = excluded.cz_isco,
@@ -298,7 +374,8 @@ public final class JobModelLoader {
           valid_until = excluded.valid_until, start_date = excluded.start_date,
           location_kind = excluded.location_kind, last_seen_at = now(),
           last_seen_run = excluded.last_seen_run, closed_at = null,
-          content_hash = excluded.content_hash, raw = excluded.raw
+          content_hash = excluded.content_hash, raw = excluded.raw,
+          mentions_language = excluded.mentions_language
         """;
     try (PreparedStatement ps = c.prepareStatement(sql)) {
       for (JobAdRow r : write) {
@@ -333,7 +410,8 @@ public final class JobModelLoader {
         ps.setLong(i++, run);
         ps.setLong(i++, run);
         ps.setString(i++, r.contentHash());
-        ps.setString(i, r.rawJson());
+        ps.setString(i++, r.rawJson());
+        ps.setBoolean(i, r.mentionsLanguage());
         ps.addBatch();
       }
       ps.executeBatch();
@@ -381,7 +459,7 @@ public final class JobModelLoader {
       ps.executeBatch();
     }
 
-    // score: only mentions_language is filled; it is sticky (or-ed) per job
+    // score: a placeholder row; the scorer pass after the load recomputes every flag and the tier
     var language = new HashMap<String, Boolean>();
     write.forEach(r -> language.merge(r.mergeKey(), r.mentionsLanguage(), Boolean::logicalOr));
     try (PreparedStatement ps =
@@ -418,20 +496,51 @@ public final class JobModelLoader {
 
   // ---------------------------------------------------------------- employers
 
-  private Set<String> unknownCompanies(Set<String> icos) throws SQLException {
-    Set<String> unknown = new HashSet<>(icos);
+  private boolean inScope(JobAdRow row) {
+    return scope == Scope.ALL || row.locations().stream().anyMatch(JobAdRow.Location::inArea);
+  }
+
+  /** IČO to employer name, for the ads to be stored, of employers that have no company row. */
+  private Map<String, String> unknownEmployers(Path mpsvFile) throws SQLException {
+    Map<String, String> named = new TreeMap<>();
+    MpsvParser.parse(
+        mpsvFile,
+        node -> {
+          String ico;
+          String name;
+          if (scope == Scope.ALL) {
+            ico = node.path("zamestnavatel").path("ico").asString(null);
+            name = node.path("zamestnavatel").path("nazev").asString(null);
+          } else {
+            JobAdRow row;
+            try {
+              row = mapper.map(node);
+            } catch (MappingException e) {
+              return;
+            }
+            if (!inScope(row)) {
+              return;
+            }
+            ico = row.employerIco();
+            name = row.employerName();
+          }
+          if (ico != null && ICO.matcher(ico).matches()) {
+            named.merge(ico, name == null ? "" : name, (old, now) -> old.isEmpty() ? now : old);
+          }
+        });
     try (Connection c = ds.getConnection();
         Statement st = c.createStatement();
         ResultSet rs = st.executeQuery("select ico from company")) {
       while (rs.next()) {
-        unknown.remove(rs.getString(1));
+        named.remove(rs.getString(1));
       }
     }
-    return unknown;
+    named.replaceAll((ico, name) -> name.isEmpty() ? null : name);
+    return named;
   }
 
-  private void ensureEmployers(
-      Connection c, List<JobAdRow> rows, Map<String, Company> res, LoadStats stats)
+  /** Counts what the ads of a chunk name that is still unknown after the resolver ran. */
+  private void ensureEmployers(Connection c, List<JobAdRow> rows, LoadStats stats)
       throws SQLException {
     Set<String> wanted = new HashSet<>();
     for (JobAdRow r : rows) {
@@ -452,25 +561,9 @@ public final class JobModelLoader {
         }
       }
     }
-    List<Company> add = new ArrayList<>();
-    for (String ico : wanted) {
-      if (!known.contains(ico)) {
-        Company co = res.get(ico);
-        if (co != null) {
-          add.add(co);
-        }
-      }
-    }
-    insertCompanies(c, add, "job_ad_employer", false);
-    stats.employersAdded += add.size();
-    Set<String> addedIcos = new HashSet<>();
-    add.forEach(co -> addedIcos.add(co.ico()));
     for (JobAdRow r : rows) {
       String ico = r.employerIco();
-      if (ico != null
-          && ICO.matcher(ico).matches()
-          && !known.contains(ico)
-          && !addedIcos.contains(ico)) {
+      if (ico != null && ICO.matcher(ico).matches() && !known.contains(ico)) {
         stats.adsEmployerNotInRes++;
         stats.missingIcos.add(ico);
         addExample(stats.missingIcoExamples, r.sourceAdId());
@@ -484,8 +577,8 @@ public final class JobModelLoader {
     }
   }
 
-  private static void insertCompanies(
-      Connection c, List<Company> list, String origin, boolean overwrite) throws SQLException {
+  static void insertCompanies(Connection c, List<Company> list, String origin, boolean overwrite)
+      throws SQLException {
     String conflict =
         overwrite
             ? " on conflict (ico) do update set name = excluded.name, origin = excluded.origin,"
@@ -497,7 +590,8 @@ public final class JobModelLoader {
                 + " municipality_code = excluded.municipality_code,"
                 + " municipality_name = excluded.municipality_name,"
                 + " address_text = excluded.address_text, postal_code = excluded.postal_code,"
-                + " ruian_address_code = excluded.ruian_address_code, loaded_at = now()"
+                + " ruian_address_code = excluded.ruian_address_code, needs_enrichment = false,"
+                + " loaded_at = now()"
             : " on conflict (ico) do nothing";
     try (PreparedStatement ps =
         c.prepareStatement(
@@ -583,7 +677,8 @@ public final class JobModelLoader {
     try (PreparedStatement ps =
         c.prepareStatement(
             "update crawl_run set finished_at = now(), status = ?, ads_seen = ?, ads_new = ?,"
-                + " ads_changed = ?, ads_closed = ?, http_requests = 0, error = ? where id = ?")) {
+                + " ads_changed = ?, ads_closed = ?, http_requests = coalesce(http_requests, 0), error = ?"
+                + " where id = ?")) {
       ps.setString(1, status);
       ps.setLong(2, stats.adsSeen);
       ps.setLong(3, stats.adsNew);

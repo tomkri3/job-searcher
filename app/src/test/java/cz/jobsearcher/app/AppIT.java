@@ -111,6 +111,10 @@ class AppIT {
     }
     assertThat(call("POST", "/api/data/upload", null, new byte[] {1}).statusCode()).isEqualTo(401);
     assertThat(call("GET", "/api/data/summary", OK, null).statusCode()).isEqualTo(200);
+    // UI paths are not opened by the bearer token (no UI password is set here: 503, not data)
+    for (String path : new String[] {"/", "/admin", "/nabidka/1"}) {
+      assertThat(call("GET", path, OK, null).statusCode()).as(path).isEqualTo(503);
+    }
   }
 
   @Test

@@ -163,6 +163,8 @@ public final class JobAdMapper {
     String street = text(a.path("ulice").path("nazev"));
     String number = text(a.path("cisloDomovni"));
     String orient = text(a.path("cisloOrientacni"));
+    number = number == null || number.isBlank() ? null : number.trim();
+    orient = orient == null || orient.isBlank() ? null : orient.trim();
     if (number != null && orient != null) {
       number = number + "/" + orient;
     } else if (number == null) {

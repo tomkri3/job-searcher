@@ -7,12 +7,15 @@ description = "Job searcher web service: upload and download of the PoC data bun
 
 dependencies {
     implementation(project(":store"))
+    implementation(project(":jobs"))
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-thymeleaf")
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation(testFixtures(project(":store")))
+    testImplementation("org.postgresql:postgresql")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")

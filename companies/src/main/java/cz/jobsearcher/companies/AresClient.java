@@ -36,6 +36,7 @@ public final class AresClient {
   private final HttpClient client = HttpClient.newHttpClient();
   private long lastRequestNanos;
   private boolean requestedBefore;
+  private int requests;
 
   /**
    * @param baseUrl detail endpoint prefix ending with a slash (injectable for tests)
@@ -66,7 +67,23 @@ public final class AresClient {
     if (Files.exists(missing)) {
       return Optional.empty();
     }
+    Optional<String> body = fetchRaw(ico);
     Files.createDirectories(cacheDir);
+    if (body.isEmpty()) {
+      Files.writeString(missing, "");
+      return Optional.empty();
+    }
+    AresSubject parsed = parse(body.get());
+    Files.writeString(json, body.get(), StandardCharsets.UTF_8);
+    return Optional.of(parsed);
+  }
+
+  /**
+   * The raw detail JSON of an IČO straight from ARES, without the on-disk cache (the caller caches,
+   * e.g. in a database); empty on HTTP 404. Throttled and retried like {@link #fetch}; throws
+   * {@link IOException} when the retries are used up.
+   */
+  public Optional<String> fetchRaw(String ico) throws IOException, InterruptedException {
     var request =
         HttpRequest.newBuilder(URI.create(baseUrl + ico))
             .header("User-Agent", ResDownloader.USER_AGENT)
@@ -77,6 +94,7 @@ public final class AresClient {
     Duration delay = backoff;
     for (int attempt = 1; ; attempt++) {
       throttle();
+      requests++;
       int status;
       String body = "";
       try {
@@ -89,12 +107,10 @@ public final class AresClient {
         LOG.warn("ARES I/O error for {} (attempt {}): {}", ico, attempt, e.toString());
       }
       if (status == 200) {
-        AresSubject parsed = parse(body);
-        Files.writeString(json, body, StandardCharsets.UTF_8);
-        return Optional.of(parsed);
+        parse(body); // a body that does not parse is an error, not a cache entry
+        return Optional.of(body);
       }
       if (status == 404) {
-        Files.writeString(missing, "");
         return Optional.empty();
       }
       boolean retryable = status == -1 || status == 429 || status >= 500;
@@ -105,6 +121,11 @@ public final class AresClient {
       Thread.sleep(delay);
       delay = delay.multipliedBy(2);
     }
+  }
+
+  /** HTTP requests sent so far by this client (retries included). */
+  public int requestCount() {
+    return requests;
   }
 
   private void throttle() throws InterruptedException {
@@ -118,7 +139,8 @@ public final class AresClient {
     lastRequestNanos = System.nanoTime();
   }
 
-  static AresSubject parse(String json) {
+  /** Parses the detail JSON of ARES. */
+  public static AresSubject parse(String json) {
     JsonNode root = MAPPER.readTree(json);
     JsonNode seat = root.path("sidlo");
     return new AresSubject(
@@ -130,7 +152,9 @@ public final class AresClient {
         text(seat, "kodObce"),
         text(seat, "kodAdresnihoMista"),
         text(root, "pravniForma"),
-        "AKTIVNI".equals(root.path("seznamRegistraci").path("stavZdrojeRes").asString("")));
+        "AKTIVNI".equals(root.path("seznamRegistraci").path("stavZdrojeRes").asString("")),
+        text(seat, "nazevObce"),
+        text(seat, "psc"));
   }
 
   private static String text(JsonNode node, String field) {

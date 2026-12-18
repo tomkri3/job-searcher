@@ -113,7 +113,7 @@ disk as `pgdata`: the dataset must also be in a snapshot task, and a copy should
 
 ## 5. Updating
 Merge to `main`: the `image` workflow builds and pushes the image to GHCR (tags `latest` and
-`sha-<short>`; only when app, store, companies, Gradle files or the Dockerfile changed). Then on
+`sha-<short>`; only when app, store, companies, jobs, Gradle files or the Dockerfile changed). Then on
 the host: `ssh <user>@<host>`, `cd ~/job-searcher/repo && bash deploy/linux-host/update.sh`:
 `git pull --ff-only`, `docker compose pull`, `up -d` (the app migrates the database at startup),
 prune of old images, status. Roll back by setting `JOBSEARCHER_IMAGE_TAG=sha-<short>` in `.env` and

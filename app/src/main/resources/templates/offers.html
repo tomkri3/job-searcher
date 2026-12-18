@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments :: head('Hledání práce')}"></head>
+<body>
+<header th:replace="~{fragments :: appbar(${tab})}"></header>
+<main>
+<form method="get" th:action="@{/}" id="filters" class="filterform">
+  <input type="hidden" name="firma" th:if="${f.employer != null}" th:value="${f.employer}">
+
+  <div class="banner" th:if="${banner}">
+    <span th:text="${bannerText}">3 nové nabídky od vaší poslední návštěvy (13. 12.)</span>
+    <button type="submit" name="nove" value="1" th:if="${!f.onlyNew}">Zobrazit jen nové</button>
+    <button type="submit" name="nove" value="" th:if="${f.onlyNew}">Zobrazit všechny</button>
+  </div>
+  <input type="hidden" name="nove" value="1" th:if="${f.onlyNew and !banner}">
+
+  <div class="filters">
+    <input type="search" name="q" th:value="${f.query}" placeholder="Hledat pozici, firmu…" aria-label="Hledat pozici, firmu">
+
+    <details class="dd">
+      <summary>Město: <span th:text="${townLabel}">všechna</span> ▾</summary>
+      <div class="panel">
+        <label th:each="t : ${towns}"><input type="checkbox" name="mesto" th:value="${t.key}" th:checked="${f.towns.contains(t.key)}"> <span th:text="${t.value}">Město</span></label>
+        <button type="submit">Použít</button>
+      </div>
+    </details>
+
+    <details class="dd">
+      <summary>Práce: <span th:text="${f.allWork} ? 'všechna' : 'kancelářská'">kancelářská</span> ▾</summary>
+      <div class="panel">
+        <label><input type="radio" name="prace" value="kancelarska" th:checked="${!f.allWork}"> kancelářská</label>
+        <label><input type="radio" name="prace" value="vse" th:checked="${f.allWork}"> všechna</label>
+        <button type="submit">Použít</button>
+      </div>
+    </details>
+
+    <details class="dd">
+      <summary><span th:text="${f.minWage != null} ? 'Mzda od ' + ${minWageShown} : 'Mzda: libovolná'">Mzda: libovolná</span> ▾</summary>
+      <div class="panel">
+        <label>Hrubá měsíční mzda od (Kč)
+          <input type="text" inputmode="numeric" name="mzda" th:value="${minWageText}" placeholder="např. 30000"></label>
+        <button type="submit">Použít</button>
+      </div>
+    </details>
+
+    <details class="dd">
+      <summary><span th:text="${f.newest} ? 'Nejnovější' : 'Nejlepší shoda'">Nejlepší shoda</span> ▾</summary>
+      <div class="panel">
+        <label><input type="radio" name="razeni" value="shoda" th:checked="${!f.newest}"> Nejlepší shoda</label>
+        <label><input type="radio" name="razeni" value="nove" th:checked="${f.newest}"> Nejnovější</label>
+        <button type="submit">Použít</button>
+      </div>
+    </details>
+    <button type="submit" class="searchbutton">Hledat</button>
+  </div>
+</form>
+
+<p class="employer-chip" th:if="${employerName != null}">Firma: <strong th:text="${employerName}">Firma</strong>
+  <a th:href="@{/}">zrušit ✕</a></p>
+
+<div class="columns-head">
+  <span>Pozice · firma · město</span><span class="wage">Hrubá mzda měsíčně</span><span>Zveřejněno</span><span>Uložit</span><span>Skrýt</span>
+</div>
+
+<section th:each="g : ${page.groups}" class="group">
+  <h2 th:if="${!g.label.isEmpty()}" th:text="${g.label}">Skupina</h2>
+  <ul class="offers">
+    <th:block th:each="r : ${g.rows}"><li th:replace="~{fragments :: row(${r}, ${back}, false)}"></li></th:block>
+  </ul>
+</section>
+
+<p class="empty" th:if="${page.groups.isEmpty()}">Žádné nabídky neodpovídají filtrům.</p>
+</main>
+</body>
+</html>

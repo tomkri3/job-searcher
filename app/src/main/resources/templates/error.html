@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="cs" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chyba</title>
+</head>
+<body style="font-family: sans-serif; margin: 2rem;">
+  <h1 th:text="${status == 404} ? 'Stránka nenalezena' : 'Něco se nepovedlo'">Chyba</h1>
+  <p><a href="/">Zpět na nabídky</a></p>
+</body>
+</html>

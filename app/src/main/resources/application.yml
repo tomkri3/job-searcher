@@ -20,10 +20,21 @@ spring:
       enabled: true
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  thymeleaf:
+    cache: true
 
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
+  servlet:
+    session:
+      timeout: 8h
+      # Cookie only: never put the session id into URLs (";jsessionid=" redirects broke the login).
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        same-site: strict
+        secure: ${JOBSEARCHER_UI_COOKIE_SECURE:false}
 
 management:
   endpoints:
@@ -35,6 +46,28 @@ management:
       show-details: never
 
 jobsearcher:
+  # The nightly MPSV import. Off unless JOBSEARCHER_IMPORT_ENABLED=true (nothing is downloaded
+  # otherwise, not even from the admin page). docs/DEPLOY.md, section "Nightly import".
+  import:
+    enabled: ${JOBSEARCHER_IMPORT_ENABLED:false}
+    # Spring cron (seconds first), evaluated in Europe/Prague.
+    cron: ${JOBSEARCHER_IMPORT_CRON:0 30 4 * * *}
+    # Private properties file (area, score.*, language); mounted read-only into the container.
+    # Unset: the import refuses to run, the app starts normally.
+    private-config: ${JOBSEARCHER_PRIVATE_CONFIG:}
+    mpsv-url: https://data.mpsv.cz/od/soubory/volna-mista/volna-mista.json
+    # 1 GB
+    max-bytes: 1073741824
+    connect-timeout: 30s
+    read-timeout: 2m
+    # pause before the single retry after a 5xx or an I/O error (so at most 2 requests per run)
+    retry-delay: 2m
+    temp-dir: ${JOBSEARCHER_IMPORT_TEMP_DIR:}
+    ares-base-url: https://ares.gov.cz/ekonomicke-subjekty-v-be/rest/ekonomicke-subjekty/
+    ares-max-lookups: 300
+    # ARES asks clients not to parallelise; one request per second at most.
+    ares-min-interval: 1s
+    ares-not-found-recheck: 7d
   api:
     token: ${JOBSEARCHER_API_TOKEN:}
   upload:
@@ -45,3 +78,13 @@ jobsearcher:
     max-entry-bytes: 268435456
     # largest bundle, uncompressed (512 MB)
     max-total-bytes: 536870912
+  ui:
+    # Password of the web UI (at least 12 characters). Unset: every UI path answers 503.
+    password: ${JOBSEARCHER_UI_PASSWORD:}
+    # Secure cookies need HTTPS; the LAN deployment is plain http.
+    cookie-secure: ${JOBSEARCHER_UI_COOKIE_SECURE:false}
+    # The preferred language: profile-specific, set by env (generic defaults here).
+    language-name: ${JOBSEARCHER_UI_LANGUAGE_NAME:Preferovaný jazyk}
+    language-group-label: ${JOBSEARCHER_UI_LANGUAGE_GROUP_LABEL:Nabídky s preferovaným jazykem}
+    # Ad on the Úřad práce portal; {id} = the ad's source id.
+    apply-url-template: ${JOBSEARCHER_UI_APPLY_URL_TEMPLATE:https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/{id}}
