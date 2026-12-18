@@ -338,6 +338,21 @@ class OffersPageTest extends UiTestBase {
   }
 
   @Test
+  void lastUpdateIsTheLatestSuccessfulRunOfAnySource() throws Exception {
+    seed.job(Seed.ad().title("Nabídka"));
+    jdbc.update(
+        "insert into crawl_run (source_code, started_at, finished_at, status, ads_seen, ads_new,"
+            + " ads_changed, ads_closed) values ('jenprace', '2026-12-19T01:00:00Z',"
+            + " '2026-12-19T01:05:00Z', 'ok', 1, 1, 0, 0)");
+    jdbc.update(
+        "insert into crawl_run (source_code, started_at, finished_at, status, ads_seen, ads_new,"
+            + " ads_changed, ads_closed) values ('easyprace', '2026-12-20T01:00:00Z',"
+            + " '2026-12-20T01:05:00Z', 'failed', 0, 0, 0, 0)");
+    assertThat(page("/"))
+        .contains("Nabídky z Úřadu práce a pracovních portálů, aktualizováno <span>19. 12.</span>");
+  }
+
+  @Test
   void appBarShowsTabsWithCountsAndTheLastUpdate() throws Exception {
     long a = seed.job(Seed.ad().title("Uložená"));
     long b = seed.job(Seed.ad().ico("00000002").title("Odpovězená"));
@@ -352,7 +367,8 @@ class OffersPageTest extends UiTestBase {
     assertThat(html).containsPattern("Uložené \\(<span>1</span>\\)");
     assertThat(html).containsPattern("Odpovězeno \\(<span>1</span>\\)");
     assertThat(html).containsPattern("Skryté \\(<span>2</span>\\)");
-    assertThat(html).contains("Nabídky z Úřadu práce, aktualizováno <span>18. 12.</span>");
+    assertThat(html)
+        .contains("Nabídky z Úřadu práce a pracovních portálů, aktualizováno <span>18. 12.</span>");
     // hidden never in Nabídky; saved and applied stay
     assertThat(html).doesNotContain("Skrytá").contains("Uložená", "Odpovězená");
 
