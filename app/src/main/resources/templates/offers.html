@@ -39,6 +39,16 @@
     </details>
 
     <details class="dd">
+      <summary>Vzdělání: <span th:text="${educationLabel}">jakékoli</span><span class="caret"> ▾</span></summary>
+      <div class="panel">
+        <label><input type="radio" name="vzdelani" value="" th:checked="${f.education == null}"> jakékoli</label>
+        <label th:each="l : ${educationLevels}"><input type="radio" name="vzdelani" th:value="${l.param}" th:checked="${f.education == l}"> <span th:text="${l.label}">základní</span></label>
+        <p class="note">Nabídky bez uvedeného vzdělání se zobrazují vždy.</p>
+        <button type="submit">Použít</button>
+      </div>
+    </details>
+
+    <details class="dd">
       <summary><span th:text="${f.minWage != null} ? 'Mzda od ' + ${minWageShown} : 'Mzda: libovolná'">Mzda: libovolná</span><span class="caret"> ▾</span></summary>
       <div class="panel">
         <label>Hrubá měsíční mzda od (Kč)

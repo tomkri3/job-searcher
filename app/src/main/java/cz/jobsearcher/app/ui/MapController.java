@@ -46,9 +46,11 @@ class MapController {
       @RequestParam(name = "razeni", required = false) String sort,
       @RequestParam(name = "nove", required = false) String onlyNew,
       @RequestParam(name = "firma", required = false) String employer,
+      @RequestParam(name = "vzdelani", required = false) String education,
       HttpServletRequest request,
       Model model) {
-    var filter = OffersController.filterOf(query, towns, work, wage, sort, onlyNew, employer);
+    var filter =
+        OffersController.filterOf(query, towns, work, wage, sort, onlyNew, employer, education);
     List<JobRow> all = repo.allJobs();
     var counts = offers.counts(all);
     String qs = request.getQueryString();
@@ -72,9 +74,11 @@ class MapController {
       @RequestParam(name = "mzda", required = false) String wage,
       @RequestParam(name = "nove", required = false) String onlyNew,
       @RequestParam(name = "firma", required = false) String employer,
+      @RequestParam(name = "vzdelani", required = false) String education,
       HttpServletRequest request) {
     // The groups of the list are needed, so the sort order is always "best match".
-    var filter = OffersController.filterOf(query, towns, work, wage, null, onlyNew, employer);
+    var filter =
+        OffersController.filterOf(query, towns, work, wage, null, onlyNew, employer, education);
     Visit visit = (Visit) request.getAttribute(VisitInterceptor.ATTRIBUTE);
     if (visit == null) {
       visit = new Visit(null);
@@ -136,6 +140,9 @@ class MapController {
     parts.add(f.allWork() ? "všechna práce" : "kancelářská práce");
     if (f.minWage() != null) {
       parts.add("mzda od " + Czech.number(java.math.BigDecimal.valueOf(f.minWage())) + " Kč");
+    }
+    if (f.education() != null) {
+      parts.add("vzdělání " + f.education().getSummary());
     }
     if (f.onlyNew()) {
       parts.add("jen nové");

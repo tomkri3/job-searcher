@@ -361,4 +361,40 @@ class OffersPageTest extends UiTestBase {
     String hidden = page("/skryte");
     assertThat(hidden).contains("Skrytá", "Skrytá dva").contains(">Vrátit</button>");
   }
+
+  @Test
+  void educationFilterKeepsUnknownAndDropsHigherRequirements() throws Exception {
+    seed.job(Seed.ad().title("Bez uvedeného").education(null));
+    seed.job(Seed.ad().ico("00000002").title("Základní práce").education("zaklPraktSkol"));
+    seed.job(Seed.ad().ico("00000003").title("Maturitní práce").education("usoSMat"));
+    seed.job(Seed.ad().ico("00000004").title("Vysokoškolská práce").education("bakal"));
+
+    String any = page("/");
+    assertThat(any).contains("Bez uvedeného", "Základní práce", "Maturitní práce");
+    assertThat(any).contains("Vysokoškolská práce").contains("Vzdělání: <span>jakékoli</span>");
+    assertThat(page("/?vzdelani=")).contains("Vysokoškolská práce");
+    assertThat(page("/?vzdelani=nesmysl")).contains("Vysokoškolská práce");
+
+    String basic = page("/?vzdelani=zakladni");
+    assertThat(basic).contains("Bez uvedeného", "Základní práce");
+    assertThat(basic).doesNotContain("Maturitní práce").doesNotContain("Vysokoškolská práce");
+
+    String matura = page("/?vzdelani=maturita");
+    assertThat(matura).contains("Bez uvedeného", "Základní práce", "Maturitní práce");
+    assertThat(matura).doesNotContain("Vysokoškolská práce");
+    assertThat(matura).contains("Vzdělání: <span>nejvýše maturita</span>");
+    assertThat(matura).contains("Nabídky bez uvedeného vzdělání se zobrazují vždy.");
+    assertThat(matura).containsPattern("value=\"maturita\"[^>]*checked");
+
+    assertThat(page("/?vzdelani=vs")).contains("Vysokoškolská práce");
+  }
+
+  @Test
+  void educationCountsAsAnActiveFilterAndSurvivesInLinks() throws Exception {
+    seed.job(Seed.ad().title("Referent obchodu"));
+    assertThat(page("/?vzdelani=vyuceni"))
+        .contains(">Filtry<span> (1)</span></summary>")
+        .contains("vzdelani=vyuceni");
+    assertThat(page("/?prace=vse&vzdelani=vyuceni")).contains(">Filtry<span> (2)</span></summary>");
+  }
 }

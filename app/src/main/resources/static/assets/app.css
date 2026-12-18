@@ -79,6 +79,7 @@ details.dd[open] > summary { border-color: var(--accent); }
   box-shadow: 0 6px 20px rgba(0, 0, 0, .12);
 }
 .panel label { display: flex; gap: .5rem; align-items: center; }
+.panel .note { margin: .2rem 0; color: var(--quiet); font-size: .85rem; max-width: 18rem; }
 .panel input[type=text] { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; font: inherit; width: 100%; }
 .panel button, .searchbutton {
   padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--soft);
