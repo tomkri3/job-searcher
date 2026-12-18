@@ -1,0 +1,124 @@
+# Postgres (PostGIS) for the job searcher, a daily backup and the app (web service: upload and
+# download of the PoC data bundle; Step 2 backend later). Same layout as property-tracker's
+# stack, as a separate compose project on the same host.
+# Configuration comes from .env (start from .env.example); server checklist: docs/DEPLOY.md.
+# Postgres binds to DB_BIND_ADDRESS (default 127.0.0.1); never expose it to the internet. Remote
+# access goes through an SSH tunnel.
+#   docker compose up -d        db, backup and app (docker compose up -d --build to build locally)
+# Database roles (db/init/roles.bash): the app (and the exporter CLI) and Flyway use jobsearcher_app (owner of every
+# object), jobsearcher_ro is read-only, jobsearcher_backup is read-only for pg_dump. The superuser
+# POSTGRES_USER is used only by the db service itself (init, admin work).
+
+name: ${COMPOSE_PROJECT_NAME:-job-searcher}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    # The host is shared with property-tracker; Postgres defaults (shared_buffers 128 MB)
+    # fit in this with the data volume of Step 1.
+    mem_limit: 768m
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      # Read by db/init/roles.bash on the first start of an empty data directory and whenever
+      # db/migrate-roles.sh runs (which also resets the passwords to these values).
+      JOBSEARCHER_APP_PASSWORD: ${JOBSEARCHER_APP_PASSWORD:?set JOBSEARCHER_APP_PASSWORD in .env}
+      JOBSEARCHER_RO_PASSWORD: ${JOBSEARCHER_RO_PASSWORD:?set JOBSEARCHER_RO_PASSWORD in .env}
+      JOBSEARCHER_BACKUP_PASSWORD: ${JOBSEARCHER_BACKUP_PASSWORD:?set JOBSEARCHER_BACKUP_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Replaces the image's own init scripts; db/init/roles.bash creates the postgis extension.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      # For docker compose exec db bash /jobsearcher-db/migrate-roles.sh (existing installs).
+      - ./db:/jobsearcher-db:ro
+    ports:
+      - "${DB_BIND_ADDRESS:-127.0.0.1}:${DB_HOST_PORT:-25433}:5432"
+    healthcheck:
+      # TCP on purpose: during first-start init the server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    logging: *logging
+
+  backup:
+    image: postgis/postgis:17-3.5
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/backup/backup.sh"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      # Read-only role with pg_read_all_data: dumps the database, can change nothing. Restores run
+      # as the superuser (docs/DEPLOY.md).
+      PGUSER: jobsearcher_backup
+      PGPASSWORD: ${JOBSEARCHER_BACKUP_PASSWORD:?set JOBSEARCHER_BACKUP_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
+      BACKUP_TIME: ${BACKUP_TIME:-07:30}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      TZ: Europe/Prague
+    volumes:
+      - ./backup:/backup:ro
+      - ./backups:/backups
+    healthcheck:
+      # Unhealthy when the database has no dump younger than 26 h.
+      test: ["CMD", "bash", "/backup/backup.sh", "--check"]
+      interval: 5m
+      timeout: 30s
+      retries: 2
+      start_period: 15m
+      start_interval: 30s
+    logging: *logging
+
+  app:
+    build: .
+    image: job-searcher:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      # So that "docker compose up -d app" also starts the backup.
+      backup:
+        condition: service_started
+    stop_grace_period: 40s
+    # Memory cap: the JVM takes 75 % of it as heap (-XX:MaxRAMPercentage=75 in the Dockerfile,
+    # so 576 MB), the rest is metaspace, thread stacks and buffers. The host is modest (the stack
+    # shares it with property-tracker); uploads are streamed to disk, not held in memory.
+    mem_limit: 768m
+    environment:
+      SERVER_PORT: "8080"
+      DB_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:?set POSTGRES_DB in .env}
+      # The app and Flyway connect as jobsearcher_app (application.yml), never as the superuser.
+      JOBSEARCHER_APP_PASSWORD: ${JOBSEARCHER_APP_PASSWORD:?set JOBSEARCHER_APP_PASSWORD in .env}
+      # Bearer token of every endpoint except /actuator/health; the app refuses to start when it
+      # is blank, change-me or shorter than 16 characters.
+      JOBSEARCHER_API_TOKEN: ${JOBSEARCHER_API_TOKEN:?set JOBSEARCHER_API_TOKEN in .env}
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${APP_HOST_PORT:-28081}:8080"
+    healthcheck:
+      # The JRE image has no curl or wget; bash's /dev/tcp does the job.
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /actuator/health HTTP/1.0\r\nHost: localhost\r\n\r\n" >&3 && grep -q "\"status\":\"UP\"" <&3'
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    logging: *logging
+
+volumes:
+  pgdata:

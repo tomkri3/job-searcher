@@ -1,0 +1,72 @@
+# Deploying the job searcher
+
+The stack is `docker-compose.yml`: PostGIS Postgres (`db`), a daily `pg_dump` (`backup`) and the
+web service (`app`: upload and download of the PoC data bundle over HTTP, the Step 2 backend
+later). It mirrors the property-tracker stack and runs as a separate compose project on the same
+server. Server steps: `deploy/linux-host/README.md`.
+
+## 1. Compose project and ports
+- Project name `job-searcher` (volume `job-searcher_pgdata`). A checkout that is not the live
+  stack sets `COMPOSE_PROJECT_NAME` and another `DB_HOST_PORT` in its `.env`, so it can never
+  recreate the live containers.
+- Host port 25433 (`DB_HOST_PORT`) on `DB_BIND_ADDRESS` (127.0.0.1); the app on `APP_HOST_PORT` 28081 on
+  `BIND_ADDRESS`. property-tracker on the same
+  host uses 25432, 28080 and 23000. Never expose Postgres to the LAN or the internet: use
+  `ssh -N -L 25433:127.0.0.1:25433 <user>@<host>`.
+
+## 2. Secrets
+`.env` is git-ignored; start from `.env.example`. Four passwords (superuser, app, read-only,
+backup): at least 16 characters, not `change-me`, none reused. They are applied when the data
+directory is first created, and again by `docker compose exec db bash /jobsearcher-db/migrate-roles.sh`
+after a change.
+
+## 3. Database roles (`db/init/roles.bash`)
+| Role | Use |
+|---|---|
+| `jobsearcher` (POSTGRES_USER) | superuser: init and admin work only |
+| `jobsearcher_app` | owns every object; the exporter (`store` module) and Flyway connect as it |
+| `jobsearcher_ro` | read-only (SELECT, also on future tables) for queries and BI tools |
+| `jobsearcher_backup` | read-only, `pg_read_all_data`, for `pg_dump` |
+
+## 4. The app and loading data
+`app` (image `ghcr.io/tomkri3/job-searcher`, built from the root `Dockerfile`) connects as
+`jobsearcher_app` and runs the Flyway migrations of `store/src/main/resources/db/migration` at
+startup. Every endpoint except `GET /actuator/health` needs `Authorization: Bearer
+<JOBSEARCHER_API_TOKEN>` (16+ characters, else the app refuses to start). Plain HTTP: bind it to a
+LAN or VPN address (`BIND_ADDRESS`) or use an SSH tunnel, never a public interface.
+
+| Endpoint | |
+|---|---|
+| `GET /api/data/summary` | row counts per table |
+| `POST /api/data/upload` | body: the zip bundle; loads it (idempotent upserts), verifies, returns counts; 422 when the verification finds a mismatch, 400 for a refused bundle, 413 over a limit |
+| `GET /api/data/download` | a zip bundle rebuilt from the database |
+
+The bundle holds only the files the exporter reads: `companies/companies.jsonl`,
+`ares-cache/*.{json,404}`, `validation/{results.jsonl,run.json,sample.csv,truth-*.csv,report-*.md}`,
+`validation/<label>/{results.jsonl,run.json}`, `match-cache*/results/*.json` and
+`match-cache*/search/<provider>/*.json`. Anything else, absolute paths, `..` and duplicates are
+refused. Limits: 100 000 files, 256 MB per file and 512 MB in total uncompressed, 256 MB request
+(`jobsearcher.upload.*` in `app/src/main/resources/application.yml`); one upload at a time; the
+bundle is extracted to a temp dir that is deleted afterwards.
+
+Client, from the PC checkout (token in env `JOBSEARCHER_API_TOKEN` or in its `.env`):
+`./gradlew :store:run --args="upload --url http://<host>:28081 --data data"` and
+`./gradlew :store:run --args="download --url http://<host>:28081 --out <empty dir>"`.
+The direct loader (`ExportMain --jdbc-url ...` over an SSH tunnel to the db) still works.
+
+## 5. Backups
+Daily `jobsearcher-<ts>.dump` (custom format) into `backups/`, 14 days kept, healthcheck unhealthy
+when the newest dump is older than 26 h. Dump now: `docker compose exec backup bash /backup/backup.sh --once`.
+Restore: see `deploy/linux-host/README.md` section 4. Also snapshot the dataset that holds
+`pgdata` and `backups`, and copy dumps off the server.
+
+## 6. The Postgres image
+`postgis/postgis:17-3.5`, the same as property-tracker (Step 2 needs geo queries). A major version
+upgrade needs a dump and restore into a new data directory; do not just change the tag.
+
+## 7. The image and CI
+`.github/workflows/image.yml` builds the root `Dockerfile` on every push to `main` that touches
+`app/`, `store/`, `companies/`, the Gradle files, the Dockerfile, `.dockerignore` or the workflow,
+and pushes `ghcr.io/tomkri3/job-searcher:latest` and `:sha-<short>` (linux/amd64, only the automatic
+`GITHUB_TOKEN`). Make the package public once (Packages > job-searcher > Package settings), or
+`docker login ghcr.io` on the host. Memory limits: app 768m, db 768m, backup 128m.

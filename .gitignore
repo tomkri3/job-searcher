@@ -16,3 +16,6 @@ out/
 
 # daily database dumps (docker compose backup service)
 /backups/
+
+# crash dumps from Git Bash tools
+*.stackdump
