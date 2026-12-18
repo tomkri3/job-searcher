@@ -17,6 +17,8 @@ create table municipality (
 
 -- technical: the CZ-ISCO code has a technical prefix (rule scorer, version 2).
 alter table job_score add column technical boolean not null default false;
+-- manual: the CZ-ISCO code has a manual-work prefix.
+alter table job_score add column manual boolean not null default false;
 
 -- Per listing: does its text name the preferred language. Null = not computed yet (the loader
 -- fills it on the next load).
@@ -32,6 +34,7 @@ select j.id                              as job_id,
        s.tier,
        s.office_role,
        s.technical,
+       s.manual,
        s.mentions_language                as language_job,
        n.id                              as ad_id,
        n.source_ad_id,

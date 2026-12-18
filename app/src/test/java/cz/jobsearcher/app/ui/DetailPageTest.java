@@ -92,6 +92,20 @@ class DetailPageTest extends UiTestBase {
   }
 
   @Test
+  void manualWorkChipOnlyForTierOneAndTechnicalWins() throws Exception {
+    long manual = seed.job(Seed.ad().ico("00000003").tier(1).language(true, true).manual(true));
+    assertThat(page(manual)).contains("Podle Úřadu práce spíš manuální práce");
+    long both =
+        seed.job(
+            Seed.ad().ico("00000004").tier(1).language(true, true).manual(true).technical(true));
+    String bothHtml = page(both);
+    assertThat(bothHtml).contains("Podle Úřadu práce spíš technická práce");
+    assertThat(bothHtml).doesNotContain("spíš manuální práce");
+    long lower = seed.job(Seed.ad().ico("00000005").tier(9).manual(true));
+    assertThat(page(lower)).doesNotContain("spíš manuální práce");
+  }
+
+  @Test
   void chipsForCaveatActiveAndLongRunningPosition() throws Exception {
     String html = page(twoListings());
     assertThat(html).contains("Testovací jazyk jen ve starším inzerátu");

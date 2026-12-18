@@ -31,6 +31,7 @@ class JobRepository {
               rs.getTimestamp("first_seen_at").toInstant(),
               rs.getInt("tier"),
               rs.getBoolean("technical"),
+              rs.getBoolean("manual"),
               rs.getBoolean("language_job"),
               rs.getString("source_ad_id"),
               rs.getString("title"),

@@ -89,6 +89,8 @@ class DetailService {
       }
       if (job.technical()) {
         chips.add(new Chip("Podle Úřadu práce spíš technická práce", true));
+      } else if (job.manual()) {
+        chips.add(new Chip("Podle Úřadu práce spíš manuální práce", true));
       }
     }
     chips.add(new Chip("Inzerát je aktivní", false));

@@ -207,6 +207,8 @@ class OfferService {
     }
     if (j.technical()) {
       text += " · Pozor: podle Úřadu práce spíš technická práce";
+    } else if (j.manual()) {
+      text += " · Pozor: podle Úřadu práce spíš manuální práce";
     }
     return text;
   }

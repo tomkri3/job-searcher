@@ -17,7 +17,8 @@ class RuleScorerTest {
               List.of("svářeč", "technik"),
               List.of("junior", "absolvent", "bez praxe", JUNIOR_WORD),
               List.of("33", "41"),
-              List.of("21", "7")));
+              List.of("21", "7"),
+              List.of("52", "9")));
 
   @Test
   void positiveAndNegativeWordsCountOneEach() {
@@ -42,7 +43,7 @@ class RuleScorerTest {
     var s =
         new RuleScorer(
             new ScoringConfig(
-                List.of("nající"), List.of(), List.of("nající"), List.of(), List.of()));
+                List.of("nající"), List.of(), List.of("nající"), List.of(), List.of(), List.of()));
     var r = s.score("Z" + JUNIOR_WORD.substring(1) + " pracovník", "pro " + JUNIOR_WORD, null);
     assertThat(r.ruleScore()).isZero();
     assertThat(r.junior()).isFalse();
@@ -57,6 +58,27 @@ class RuleScorerTest {
     assertThat(scorer.score("Účetní", null, null).officeRole()).isFalse();
     // a negative score is never rescued by the code
     assertThat(scorer.score("Svářeč", null, "33111").officeRole()).isFalse();
+  }
+
+  @Test
+  void manualComesFromTheCodePrefixOnlyAndBlocksTierThree() {
+    assertThat(scorer.score("Asistent", null, "52000").manual()).isTrue();
+    assertThat(scorer.score("Asistent", null, "91111").manual()).isTrue();
+    assertThat(scorer.score("Asistent", null, "33111").manual()).isFalse();
+    assertThat(scorer.score("Asistent", null, null).manual()).isFalse();
+    assertThat(scorer.score("Svářeč", null, "52000").technical()).isFalse();
+    // an office title does not make a manual code tier 3
+    assertThat(scorer.score("Asistent", null, "52000").tier(false)).isEqualTo(9);
+    assertThat(scorer.score("Asistent", null, "33111").tier(false)).isEqualTo(3);
+    assertThat(scorer.score("Asistent", null, "52000").tier(true)).isEqualTo(1);
+    // a code in both lists is both; the caveat text prefers the technical one
+    var both =
+        new RuleScorer(
+                new ScoringConfig(
+                    List.of(), List.of(), List.of(), List.of(), List.of("21"), List.of("21")))
+            .score("X", null, "21111");
+    assertThat(both.technical()).isTrue();
+    assertThat(both.manual()).isTrue();
   }
 
   @Test
@@ -107,5 +129,6 @@ class RuleScorerTest {
     assertThat(c.officePrefixes()).containsExactly("33", "41");
     assertThat(c.juniorWords()).isEmpty();
     assertThat(c.technicalPrefixes()).isEmpty();
+    assertThat(c.manualPrefixes()).isEmpty();
   }
 }

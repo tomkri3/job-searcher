@@ -20,16 +20,20 @@ public final class RuleScorer {
    * @param ruleScore +1 per positive title word present, -1 per negative one
    * @param officeRole rule score above zero, or zero and an office CZ-ISCO prefix
    * @param technical the CZ-ISCO code has a technical prefix
+   * @param manual the CZ-ISCO code has a manual-work prefix
    * @param junior a junior word in the title or description
    */
-  public record Result(int ruleScore, boolean officeRole, boolean technical, boolean junior) {
+  public record Result(
+      int ruleScore, boolean officeRole, boolean technical, boolean manual, boolean junior) {
 
-    /** 1 if the language is mentioned, else 3 for a non-technical office role, else 9. */
+    /**
+     * 1 if the language is mentioned, else 3 for a non-technical, non-manual office role, else 9.
+     */
     public int tier(boolean mentionsLanguage) {
       if (mentionsLanguage) {
         return 1;
       }
-      return officeRole && !technical ? 3 : 9;
+      return officeRole && !technical && !manual ? 3 : 9;
     }
   }
 
@@ -61,9 +65,10 @@ public final class RuleScorer {
     }
     boolean office = score > 0 || (score == 0 && hasPrefix(czIsco, config.officePrefixes()));
     boolean technical = hasPrefix(czIsco, config.technicalPrefixes());
+    boolean manual = hasPrefix(czIsco, config.manualPrefixes());
     String both = t + "\n" + (description == null ? "" : description);
     boolean isJunior = junior.stream().anyMatch(p -> p.matcher(both).find());
-    return new Result(score, office, technical, isJunior);
+    return new Result(score, office, technical, manual, isJunior);
   }
 
   private static boolean hasPrefix(String code, List<String> prefixes) {

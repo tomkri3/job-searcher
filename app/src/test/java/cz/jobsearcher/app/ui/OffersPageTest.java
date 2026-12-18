@@ -265,8 +265,30 @@ class OffersPageTest extends UiTestBase {
             .tier(1)
             .language(true, true)
             .technical(true));
+    seed.job(
+        Seed.ad()
+            .ico("00000004")
+            .title("Jazyk manuální")
+            .tier(1)
+            .language(true, true)
+            .manual(true));
+    seed.job(
+        Seed.ad()
+            .ico("00000005")
+            .title("Jazyk oboje")
+            .tier(1)
+            .language(true, true)
+            .technical(true)
+            .manual(true));
+    seed.job(Seed.ad().ico("00000006").title("Bez jazyka manuální").tier(9).manual(true));
     String html = page("/");
     assertThat(html).contains("Testovací jazyk uvedena v inzerátu");
+    assertThat(html)
+        .contains(
+            "Testovací jazyk uvedena v inzerátu · Pozor: podle Úřadu práce spíš manuální práce");
+    assertThat(html)
+        .doesNotContain("technická práce · Pozor: podle Úřadu práce spíš manuální práce");
+    assertThat(html.split("spíš manuální práce", -1).length - 1).isEqualTo(1);
     assertThat(html)
         .contains(
             "Pozor: testovací jazyk uvedena jen ve starším inzerátu (23. 3.), novější ji neuvádí");

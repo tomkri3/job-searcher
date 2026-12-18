@@ -24,6 +24,7 @@ final class Seed {
     int tier = 3;
     boolean languageJob;
     boolean technical;
+    boolean manual;
     boolean mentionsLanguage;
     Instant firstSeen = Instant.parse("2026-12-01T08:00:00Z");
     LocalDate posted = LocalDate.parse("2026-12-10");
@@ -70,6 +71,11 @@ final class Seed {
     Ad language(boolean job, boolean ad) {
       languageJob = job;
       mentionsLanguage = ad;
+      return this;
+    }
+
+    Ad manual(boolean v) {
+      manual = v;
       return this;
     }
 
@@ -189,11 +195,12 @@ final class Seed {
             java.sql.Timestamp.from(a.firstSeen),
             a.status);
     jdbc.update(
-        "insert into job_score (job_id, scorer_version, tier, technical, mentions_language)"
-            + " values (?,2,?,?,?)",
+        "insert into job_score (job_id, scorer_version, tier, technical, manual, mentions_language)"
+            + " values (?,2,?,?,?,?)",
         job,
         a.tier,
         a.technical,
+        a.manual,
         a.languageJob);
     ad(job, a);
     return job;

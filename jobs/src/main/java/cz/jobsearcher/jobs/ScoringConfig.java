@@ -14,14 +14,15 @@ import java.util.Properties;
  * Word lists and CZ-ISCO prefixes of the rule scorer. They are private configuration (the repo is
  * public): keys {@code score.titlePositive}, {@code score.titleNegative}, {@code
  * score.juniorWords}, {@code score.officeCzIscoPrefixes} and {@code score.technicalCzIscoPrefixes}
- * in {@code config/poc.properties}, comma-separated.
+ * and {@code score.manualCzIscoPrefixes} in {@code config/poc.properties}, comma-separated.
  */
 public record ScoringConfig(
     List<String> titlePositive,
     List<String> titleNegative,
     List<String> juniorWords,
     List<String> officePrefixes,
-    List<String> technicalPrefixes) {
+    List<String> technicalPrefixes,
+    List<String> manualPrefixes) {
 
   public ScoringConfig {
     titlePositive = List.copyOf(titlePositive);
@@ -29,11 +30,12 @@ public record ScoringConfig(
     juniorWords = List.copyOf(juniorWords);
     officePrefixes = List.copyOf(officePrefixes);
     technicalPrefixes = List.copyOf(technicalPrefixes);
+    manualPrefixes = List.copyOf(manualPrefixes);
   }
 
   /** No words, no prefixes: nothing scores, only the language flag sets a tier. */
   public static ScoringConfig empty() {
-    return new ScoringConfig(List.of(), List.of(), List.of(), List.of(), List.of());
+    return new ScoringConfig(List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
   }
 
   public static ScoringConfig load(Path properties) {
@@ -48,7 +50,8 @@ public record ScoringConfig(
         list(props, "score.titleNegative"),
         list(props, "score.juniorWords"),
         list(props, "score.officeCzIscoPrefixes"),
-        list(props, "score.technicalCzIscoPrefixes"));
+        list(props, "score.technicalCzIscoPrefixes"),
+        list(props, "score.manualCzIscoPrefixes"));
   }
 
   private static List<String> list(Properties props, String key) {

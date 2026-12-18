@@ -77,7 +77,7 @@ public final class JobScorer {
             + " where j.status = 'open'";
     String update =
         "update job_score set scorer_version = ?, rule_score = ?, office_role = ?,"
-            + " technical = ?, junior = ?, tier = ?, scored_at = now() where job_id = ?";
+            + " technical = ?, manual = ?, junior = ?, tier = ?, scored_at = now() where job_id = ?";
     int n = 0;
     boolean auto = c.getAutoCommit();
     c.setAutoCommit(false);
@@ -92,9 +92,10 @@ public final class JobScorer {
           up.setInt(2, r.ruleScore());
           up.setBoolean(3, r.officeRole());
           up.setBoolean(4, r.technical());
-          up.setBoolean(5, r.junior());
-          up.setInt(6, r.tier(lang));
-          up.setLong(7, rs.getLong(1));
+          up.setBoolean(5, r.manual());
+          up.setBoolean(6, r.junior());
+          up.setInt(7, r.tier(lang));
+          up.setLong(8, rs.getLong(1));
           up.addBatch();
           n++;
           if (n % BATCH == 0) {

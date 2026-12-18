@@ -456,37 +456,51 @@ class JobModelLoaderTest {
             List.of("inženýr"),
             List.of("junior", "absolvent", "bez praxe"),
             List.of("33", "24"),
-            List.of("21"));
+            List.of("21"),
+            List.of("52"));
     loader =
         new JobModelLoader(
             ds,
             new Area(Set.of("999999"), Map.of("999999", "Testov")),
             LanguageMatch.of("volapük\\w*|volapuk", "volJ"),
             config);
-    var plain = inArea(ad(80, "Asistent obchodu", ZORBEX, "Zorbex Machines s.r.o.", "52000"));
+    var plain = inArea(ad(80, "Asistent obchodu", ZORBEX, "Zorbex Machines s.r.o.", "99999"));
     var byCode = inArea(ad(81, "Asistent a inženýr", ZORBEX, "Zorbex Machines s.r.o.", "33431"));
     var technical = inArea(ad(82, "Konstruktér", ZORBEX, "Zorbex Machines s.r.o.", "21111"));
     var accountant = inArea(ad(83, "Účetní", ZORBEX, "Zorbex Machines s.r.o.", "33111"));
     var lang =
         inArea(ad(84, "Obchodník, volapükisch vítán", ZORBEX, "Zorbex Machines s.r.o.", "21111"));
     var junior = inArea(ad(85, "Absolvent bez praxe", ZORBEX, "Zorbex Machines s.r.o.", "99999"));
-    write(plain, byCode, technical, accountant, lang, junior);
+    var manual = inArea(ad(86, "Asistent kuchyně", ZORBEX, "Zorbex Machines s.r.o.", "52111"));
+    var manualLang =
+        inArea(ad(87, "Pomocník, volapükisch vítán", ZORBEX, "Zorbex Machines s.r.o.", "52111"));
+    write(plain, byCode, technical, accountant, lang, junior, manual, manualLang);
 
     load();
 
-    assertThat(score("80")).isEqualTo("v2 rule=1 office=true tech=false junior=false tier=3");
-    assertThat(score("81")).isEqualTo("v2 rule=0 office=true tech=false junior=false tier=3");
-    assertThat(score("82")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=9");
-    assertThat(score("83")).isEqualTo("v2 rule=0 office=true tech=false junior=false tier=3");
-    assertThat(score("84")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=1");
-    assertThat(score("85")).isEqualTo("v2 rule=0 office=false tech=false junior=true tier=9");
+    assertThat(score("80"))
+        .isEqualTo("v2 rule=1 office=true tech=false manual=false junior=false tier=3");
+    assertThat(score("81"))
+        .isEqualTo("v2 rule=0 office=true tech=false manual=false junior=false tier=3");
+    assertThat(score("82"))
+        .isEqualTo("v2 rule=0 office=false tech=true manual=false junior=false tier=9");
+    assertThat(score("83"))
+        .isEqualTo("v2 rule=0 office=true tech=false manual=false junior=false tier=3");
+    assertThat(score("84"))
+        .isEqualTo("v2 rule=0 office=false tech=true manual=false junior=false tier=1");
+    assertThat(score("86"))
+        .isEqualTo("v2 rule=1 office=true tech=false manual=true junior=false tier=9");
+    assertThat(score("87"))
+        .isEqualTo("v2 rule=0 office=false tech=false manual=true junior=false tier=1");
+    assertThat(score("85"))
+        .isEqualTo("v2 rule=0 office=false tech=false manual=false junior=true tier=9");
 
     assertThat(scalar("select name || ':' || in_area from municipality where code = '999999'"))
         .isEqualTo("Testov:true");
     assertThat(count("select count(*) from job_ad where mentions_language is null")).isZero();
     assertThat(scalar("select mentions_language from job_ad where source_ad_id = '84'"))
         .isEqualTo("t");
-    assertThat(count("select count(*) from job_list")).isEqualTo(6);
+    assertThat(count("select count(*) from job_list")).isEqualTo(8);
 
     // a load of the same file changes nothing, and a missing language flag is refilled quietly
     sql("update job_ad set mentions_language = null");
@@ -494,7 +508,8 @@ class JobModelLoaderTest {
     assertThat(again.adsChanged).isZero();
     assertThat(again.adsNew).isZero();
     assertThat(count("select count(*) from job_ad where mentions_language is null")).isZero();
-    assertThat(score("84")).isEqualTo("v2 rule=0 office=false tech=true junior=false tier=1");
+    assertThat(score("84"))
+        .isEqualTo("v2 rule=0 office=false tech=true manual=false junior=false tier=1");
   }
 
   @Test
@@ -548,7 +563,7 @@ class JobModelLoaderTest {
   private String score(String portalId) throws SQLException {
     return scalar(
         "select 'v' || scorer_version || ' rule=' || rule_score || ' office=' || office_role"
-            + " || ' tech=' || technical || ' junior=' || junior || ' tier=' || tier"
+            + " || ' tech=' || technical || ' manual=' || manual || ' junior=' || junior || ' tier=' || tier"
             + " from job_score where job_id = "
             + adJob(portalId));
   }

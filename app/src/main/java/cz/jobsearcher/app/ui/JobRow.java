@@ -13,6 +13,7 @@ record JobRow(
     Instant firstSeenAt,
     int tier,
     boolean technical,
+    boolean manual,
     boolean languageJob,
     String sourceAdId,
     String title,
