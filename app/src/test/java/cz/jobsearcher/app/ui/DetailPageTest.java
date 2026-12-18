@@ -135,13 +135,13 @@ class DetailPageTest extends UiTestBase {
 
   @Test
   void aboutThePositionAndMapLink() throws Exception {
-    long job = seed.job(Seed.ad().title("Mapa").address("Lidická 326, Čtvrť"));
+    long job = seed.job(Seed.ad().title("Mapa").address("Ozubená 12, Čtvrť"));
     String html = page(job);
     assertThat(html).contains("Pracovní doba: <span>plný úvazek, jedna směna</span>");
-    assertThat(html).contains("Místo práce: <span>Lidická 326, Čtvrť, 735 81 Testov</span>");
+    assertThat(html).contains("Místo práce: <span>Ozubená 12, Čtvrť, 999 01 Testov</span>");
     assertThat(html)
         .contains(
-            "href=\"https://mapy.cz/zakladni?q=Lidick%C3%A1+326%2C+%C4%8Ctvr%C5%A5%2C+735+81+Testov\"");
+            "href=\"https://mapy.cz/zakladni?q=Ozuben%C3%A1+12%2C+%C4%8Ctvr%C5%A5%2C+999+01+Testov\"");
     assertThat(html).contains("Zobrazit na mapě ↗");
   }
 

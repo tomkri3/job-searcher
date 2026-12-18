@@ -9,7 +9,7 @@ final class Address {
 
   private static final Pattern DANGLING_SLASH = Pattern.compile("\s*/\s*(?=,|$)");
 
-  /** "Lidická 326/, 73581" and "Bohumín" become "Lidická 326, 735 81 Bohumín". */
+  /** "Ozubená 12/, 99901" and "Testov" become "Ozubená 12, 999 01 Testov". */
   static String format(String street, String postalCode, String town) {
     String s = street == null ? "" : DANGLING_SLASH.matcher(street.strip()).replaceAll("").strip();
     String psc = postalCode == null ? "" : postalCode.strip();
