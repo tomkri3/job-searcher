@@ -167,7 +167,7 @@ table.narrow { max-width: 24rem; }
 /* login */
 body.login main { max-width: 22rem; padding-top: 4rem; }
 body.login form { display: flex; flex-direction: column; gap: .6rem; }
-body.login input { padding: .6rem; font: inherit; border: 2px solid var(--line); border-radius: 6px; }
+body.login input { width: 100%; box-sizing: border-box; padding: .6rem; font: inherit; font-size: 1rem; border: 2px solid var(--line); border-radius: 6px; }
 .error { color: #9b1c1c; font-weight: 600; }
 
 /* phones */

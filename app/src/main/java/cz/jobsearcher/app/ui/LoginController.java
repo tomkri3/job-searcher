@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @Controller
 class LoginController {
+  private static final String DEFAULT_USERNAME = "hledani-prace";
+
   private final AppProperties.Ui ui;
   private final LoginThrottle throttle;
 
@@ -30,9 +32,12 @@ class LoginController {
   @PostMapping(UiPaths.LOGIN)
   String login(
       @RequestParam(name = "heslo", defaultValue = "") String password,
+      @RequestParam(name = "uzivatel", defaultValue = "") String username,
       HttpServletRequest request,
       Model model,
       jakarta.servlet.http.HttpServletResponse response) {
+    // The username is only there for the browser's password manager; it is never checked.
+    model.addAttribute("uzivatel", username.isBlank() ? DEFAULT_USERNAME : username);
     String address = request.getRemoteAddr();
     if (throttle.isLocked(address)) {
       response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());

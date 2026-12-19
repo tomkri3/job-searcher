@@ -38,6 +38,64 @@ class LoginTest extends UiTestBase {
   }
 
   @Test
+  void loginPageHasUsernameAndPasswordFieldsForPasswordManagers() throws Exception {
+    String html = mvc.perform(get("/prihlaseni")).andReturn().getResponse().getContentAsString();
+    assertThat(html)
+        .contains("name=\"uzivatel\"")
+        .contains("autocomplete=\"username\"")
+        .contains("value=\"hledani-prace\"")
+        .contains("autocomplete=\"current-password\"")
+        .contains("for=\"uzivatel\"")
+        .contains("for=\"heslo\"")
+        .doesNotContain("readonly");
+  }
+
+  @Test
+  void loginWorksWithAndWithoutAUsername() throws Exception {
+    var withUser =
+        mvc.perform(
+                UiTestBase.post("/prihlaseni")
+                    .param("heslo", PASSWORD)
+                    .param("uzivatel", "kdokoli")
+                    .with(r -> {
+                      r.setRemoteAddr(ip());
+                      return r;
+                    }))
+            .andReturn();
+    assertThat(withUser.getResponse().getStatus()).isEqualTo(302);
+    assertThat(attempt(ip(), PASSWORD).getResponse().getStatus()).isEqualTo(302);
+  }
+
+  @Test
+  void aWrongPasswordRendersTheSubmittedUsernameOrTheDefault() throws Exception {
+    var custom =
+        mvc.perform(
+                UiTestBase.post("/prihlaseni")
+                    .param("heslo", "wrong")
+                    .param("uzivatel", "tom")
+                    .with(r -> {
+                      r.setRemoteAddr(ip());
+                      return r;
+                    }))
+            .andReturn()
+            .getResponse();
+    assertThat(custom.getStatus()).isEqualTo(401);
+    assertThat(custom.getContentAsString()).contains("value=\"tom\"");
+    var blank =
+        mvc.perform(
+                UiTestBase.post("/prihlaseni")
+                    .param("heslo", "wrong")
+                    .param("uzivatel", " ")
+                    .with(r -> {
+                      r.setRemoteAddr(ip());
+                      return r;
+                    }))
+            .andReturn()
+            .getResponse();
+    assertThat(blank.getContentAsString()).contains("value=\"hledani-prace\"");
+  }
+
+  @Test
   void everyUiPathNeedsALogin() throws Exception {
     for (String path :
         new String[] {"/", "/ulozene", "/odpovezeno", "/skryte", "/admin", "/nabidka/1"}) {
