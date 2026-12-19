@@ -83,7 +83,7 @@ class DetailPageTest extends UiTestBase {
     String html = page(twoListings());
     assertThat(html)
         .contains("href=\"https://up.gov.cz/volna-mista-v-cr#/volna-mista-detail/5001\"");
-    assertThat(html).contains("Odpovědět na inzerát ↗");
+    assertThat(html).contains("Odkaz na inzerát ↗");
     assertThat(html)
         .contains("Otevře inzerát z 9. 11. na portálu Úřadu práce, kde je i kontakt na firmu");
     assertThat(html)
