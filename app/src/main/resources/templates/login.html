@@ -5,7 +5,9 @@
 <main>
   <h1>Přihlášení</h1>
   <p class="error" th:if="${error != null}" th:text="${error}" role="alert">Chyba</p>
-  <form method="post" th:action="@{/prihlaseni}">
+  <form id="prihlaseni" method="post" th:action="@{/prihlaseni}">
+    <label for="uzivatel">Uživatel</label>
+    <input id="uzivatel" name="uzivatel" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" th:value="${uzivatel ?: 'hledani-prace'}" value="hledani-prace">
     <label for="heslo">Heslo</label>
     <input id="heslo" type="password" name="heslo" autocomplete="current-password" autofocus required>
     <button type="submit" class="primary">Přihlásit se</button>
